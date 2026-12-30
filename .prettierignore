@@ -1,4 +1,6 @@
 node_modules/
 dist/
+# tools/courses が書くデータ
+src/courses/japan.json
 # pnpm が書く lockfile。整形すると次の install で書き戻される。
 pnpm-lock.yaml
