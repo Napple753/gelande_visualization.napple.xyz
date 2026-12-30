@@ -11,15 +11,27 @@ import {
   parseGpx,
   splitDays,
   type TimeRange,
+  toLat,
+  toLon,
   type TrackPoint,
   writeGpx,
 } from '@/core/index.ts';
 import type { CourseData } from '@/courses/format.ts';
 import { loadCourses } from '@/courses/load.ts';
 import { resortName } from '@/courses/overlay.ts';
+import { subsetCourses } from '@/courses/subset.ts';
 import { shortDate } from '@/lib/format.ts';
-import { getName, getStops, setName, setStops } from '@/lib/storage.ts';
-import { fillElevation } from '@/terrain/terrain.ts';
+import { getName, getStops, overrideStorage, setName, setStops } from '@/lib/storage.ts';
+import {
+  embed,
+  packPoints,
+  packTerrain,
+  type SavedData,
+  unpackPoints,
+  unpackTerrain,
+} from '@/saved/format.ts';
+import { loadTemplate } from '@/saved/template.ts';
+import { fillElevation, loadTerrain, type Terrain } from '@/terrain/terrain.ts';
 import { messageOf, NoTrackError } from './messages.ts';
 
 /** 全体表示の key。日ごとの表示では日付(YYYY-MM-DD)。 */
@@ -31,27 +43,29 @@ interface Day {
   log: DayLog;
 }
 
-function analyseDay(date: string, points: TrackPoint[]): Day {
+type Origins = Record<string, { lat0: number; lon0: number }>;
+
+function analyseDay(date: string, points: TrackPoint[], origin: Origins[string] | null): Day {
   const stops = getStops(date);
   if (stops.length) {
     // 保存した停止は、同じ日の別の GPX には合わないことがある。そのときは使わない。
     try {
-      const log = analyse(points, stops);
+      const log = analyse(points, stops, origin);
       if (log.groups.length) return { points, stops, log };
     } catch {
       // 停止なしで解析し直す。
     }
   }
-  return { points, stops: [], log: analyse(points) };
+  return { points, stops: [], log: analyse(points, [], origin) };
 }
 
-function analyseFiles(files: LogFile[]) {
+function analyseFiles(files: LogFile[], origins: Origins) {
   const days = new Map<string, Day>();
   const skipped: string[] = [];
   let error: unknown = new NoTrackError();
   for (const [date, points] of splitDays(mergeFiles(files))) {
     try {
-      days.set(date, analyseDay(date, points));
+      days.set(date, analyseDay(date, points, origins[date] ?? null));
     } catch (e) {
       error = e;
       skipped.push(date);
@@ -60,6 +74,9 @@ function analyseFiles(files: LogFile[]) {
   if (!days.size) throw error;
   return { days, skipped };
 }
+
+/** ファイル名に使う、日付の範囲 */
+const fileRange = (dates: string[]) => [...new Set([dates[0], dates.at(-1)])].join('_');
 
 /** 読み込んだ記録と、表示中の日を持つ。 */
 export function createSkiLog() {
@@ -74,6 +91,9 @@ export function createSkiLog() {
   const notice = ref('');
   /** 開く・切り替えるたびに変わる。地形とカメラを作り直す合図。 */
   const viewId = ref(0);
+
+  /** 読み込んだ地形。キーは key と同じ。 */
+  const terrains = new Map<string, Terrain>();
 
   const dates = computed(() => [...days.value.keys()]);
   const log = computed<Log | null>(() => {
@@ -105,14 +125,20 @@ export function createSkiLog() {
     set: (v) => setName(nameId.value, v),
   });
 
+  /** 名前とコースは補助の情報なので、読み込めなくても続ける。 */
+  function useCourses() {
+    loadCourses().then((data) => (courses.value = data), console.warn);
+  }
+
   function show(next: string) {
     key.value = next;
     viewId.value++;
   }
 
   /** 解析してから入れ替える。失敗したら例外を投げ、今の表示は変えない。 */
-  function apply(next: LogFile[], wanted?: string) {
-    const result = analyseFiles(next);
+  function apply(next: LogFile[], wanted?: string, origins: Origins = {}) {
+    const result = analyseFiles(next, origins);
+    terrains.clear();
     files.value = next;
     days.value = result.days;
     const many = result.days.size > 1;
@@ -131,8 +157,7 @@ export function createSkiLog() {
     const sources = [...list];
     if (!sources.length || busy.value) return;
     busy.value = true;
-    // 名前とコースは補助の情報なので、読み込めなくても続ける。
-    loadCourses().then((data) => (courses.value = data), console.warn);
+    useCourses();
     error.value = notice.value = '';
     try {
       const loaded: LogFile[] = [];
@@ -199,6 +224,83 @@ export function createSkiLog() {
       (days.value.get(date)?.stops ?? []).filter((_, i) => i !== index)
     );
 
+  const logOf = (k: string): Log =>
+    k === ALL
+      ? combineDays([...days.value].map(([date, d]) => ({ date, log: d.log })))
+      : days.value.get(k)!.log;
+
+  /** 表示中の日の地形。読み込んだものは使い回す。 */
+  async function terrainOf(k: string): Promise<Terrain> {
+    const owner = days.value;
+    const known = terrains.get(k);
+    if (known) return known;
+    const loaded = await loadTerrain(logOf(k));
+    // 待つ間に別のファイルを開いていたら、残さない。
+    if (days.value === owner) terrains.set(k, loaded);
+    return loaded;
+  }
+
+  /**
+   * 今の状態を、1 つの HTML にする。スキー場にいた時間の点だけを入れる。
+   * missing は、読み込めずに入れられなかった地形の数。
+   */
+  async function exportHtml() {
+    const all = days.value;
+    const keys = [...(all.size > 1 ? [ALL] : []), ...all.keys()];
+    const loaded = await Promise.all(
+      keys.map(async (k) => [k, await terrainOf(k).catch(() => null)] as const)
+    );
+    const found = loaded.flatMap(([k, t]) => (t ? [[k, t] as const] : []));
+    const boxes = found.map(([k, t]) => {
+      const l = logOf(k);
+      return {
+        south: toLat(l, t.y0),
+        north: toLat(l, t.y1),
+        west: toLon(l, t.x0),
+        east: toLon(l, t.x1),
+      };
+    });
+    const data: SavedData = {
+      version: 1,
+      key: key.value,
+      tripName: getName(`${ALL}:${[...all.keys()].join('_')}`),
+      days: {},
+      points: [],
+      terrains: Object.fromEntries(found.map(([k, t]) => [k, packTerrain(t)])),
+      courses: courses.value && subsetCourses(courses.value, boxes),
+    };
+    for (const [date, d] of all) {
+      const { points, lat0, lon0 } = d.log;
+      const [first, last] = [points[0].t, points[points.length - 1].t];
+      data.days[date] = { name: getName(date), stops: d.stops, origin: { lat0, lon0 } };
+      data.points.push(...packPoints(d.points.filter((p) => p.t >= first && p.t <= last)));
+    }
+    return {
+      fileName: `ski-${fileRange([...all.keys()])}.html`,
+      html: embed(await loadTemplate(), data),
+      missing: loaded.length - found.length,
+    };
+  }
+
+  /** 保存したページを開いたときに、保存した状態に戻す。 */
+  function restore(data: SavedData) {
+    try {
+      const origins: Origins = {};
+      for (const [date, d] of Object.entries(data.days)) {
+        origins[date] = d.origin;
+        overrideStorage('name', date, d.name);
+        overrideStorage('stop', date, JSON.stringify(d.stops));
+      }
+      overrideStorage('name', `${ALL}:${Object.keys(data.days).join('_')}`, data.tripName);
+      apply([{ name: '保存した記録', points: unpackPoints(data.points) }], data.key, origins);
+      for (const [k, t] of Object.entries(data.terrains)) terrains.set(k, unpackTerrain(t));
+      useCourses();
+    } catch (e) {
+      console.warn(e);
+      error.value = '保存したデータを読み込めませんでした。';
+    }
+  }
+
   /** 合成・停止・休憩を反映した GPX を作る。日ごとに trk を分ける。 */
   function exportGpx(skiAreaOnly: boolean) {
     const tracks = shownDates.value.map((date) => {
@@ -208,9 +310,8 @@ export function createSkiLog() {
         points: correctedPoints(d.points, d.log, d.stops, skiAreaOnly),
       };
     });
-    const range = [...new Set([shownDates.value[0], shownDates.value.at(-1)])].join('_');
     return {
-      fileName: `ski-${range}-fixed.gpx`,
+      fileName: `ski-${fileRange(shownDates.value)}-fixed.gpx`,
       text: writeGpx(tracks),
       count: tracks.reduce((s, t) => s + t.points.length, 0),
     };
@@ -236,6 +337,9 @@ export function createSkiLog() {
     addStop,
     removeStop,
     exportGpx,
+    exportHtml,
+    terrainOf,
+    restore,
   };
 }
 

@@ -10,10 +10,10 @@
   import { messageOf } from '@/state/messages.ts';
   import { type Playback, reducedMotion } from '@/state/playback.ts';
   import { useSkiLog } from '@/state/skiLog.ts';
-  import { loadTerrain, type Terrain } from '@/terrain/terrain.ts';
+  import type { Terrain } from '@/terrain/terrain.ts';
 
   const props = defineProps<{ log: Log; playback: Playback }>();
-  const { viewId, files, nameOf } = useSkiLog();
+  const { viewId, key, nameOf, terrainOf } = useSkiLog();
 
   const box = useTemplateRef('box');
   const canvas = useTemplateRef('canvas');
@@ -33,7 +33,6 @@
   let renderer: WebGLRenderer | null = null;
   const scene = shallowRef<SnowScene | null>(null);
   let terrain: Terrain | null = null;
-  let cache = new Map<number | string, Terrain>();
   let job = 0;
 
   interface Tag {
@@ -164,8 +163,6 @@
   /** 地形から作り直す。 */
   async function rebuild() {
     const id = ++job;
-    const { log } = props;
-    const cacheKey = log.kind === 'trip' ? 'trip' : log.points[0].t;
     view.yaw = initialYaw();
     view.zoom = 1;
     view.panX = view.panY = 0;
@@ -178,9 +175,8 @@
     leads.value = '';
     status.value = '雪山を作っています…';
     try {
-      const loaded = cache.get(cacheKey) ?? (await loadTerrain(log));
+      const loaded = await terrainOf(key.value);
       if (id !== job) return;
-      cache.set(cacheKey, loaded);
       // 重い計算の前に、上の文言を画面に出す。
       await new Promise((r) => setTimeout(r, 30));
       if (id !== job) return;
@@ -207,7 +203,6 @@
     renderer?.dispose();
   });
 
-  watch(files, () => (cache = new Map()), { flush: 'sync' });
   watch([viewId, () => props.log], ([id], [oldId]) => {
     if (id !== oldId) rebuild();
     else buildScene(); // 停止の指定だけが変わった。地形とカメラはそのまま使う。

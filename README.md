@@ -36,6 +36,10 @@ GitHub の Settings → Secrets and variables → Actions に、次の secrets �
 
 新しい登録を取り込むときは `pnpm courses:update` を実行し、差分を確かめてコミットする。公共の Overpass サーバーに問い合わせるので、必要なときだけ実行する。
 
+## HTML での保存
+
+「このページをHTMLで保存」は、軌跡・地形・コースを 1 つの HTML に入れ、通信なしで開けるようにする。ひな形は [vite.savedPage.ts](vite.savedPage.ts) が [src/saved/main.ts](src/saved/main.ts) から作り(`dist/saved.html`)、保存するときにアプリがデータを差し込む。大きさを抑えるため、日本語の書体は入れない。
+
 ## 設計の記録
 
 技術選定や方針の決定は [docs/adr/](docs/adr/) に ADR として残す。運用は [CLAUDE.md](CLAUDE.md) を参照。

@@ -1,6 +1,7 @@
 <script setup lang="ts">
   import { computed, ref } from 'vue';
   import { clock, fullDate, monthDay } from '@/lib/format.ts';
+  import { isSavedPage } from '@/saved/template.ts';
   import { usePlayback } from '@/state/playback.ts';
   import { ALL, useSkiLog } from '@/state/skiLog.ts';
   import ElevationSection from './ElevationSection.vue';
@@ -12,6 +13,8 @@
   import SavePanel from './SavePanel.vue';
   import SummaryBand from './SummaryBand.vue';
 
+  // 保存したページは手元のファイルとして開くので、サイトの URL で指す。
+  const licenses = `${isSavedPage() ? 'https://gelande-visualization.napple.xyz' : ''}/licenses.txt`;
   const store = useSkiLog();
   const { dates, key, name, busy, notice, viewId } = store;
   const log = computed(() => store.log.value!);
@@ -112,7 +115,7 @@
       <p>
         GPXの中身は外部へ送りません。地形を作るときに標高タイルを読み込むため、おおよその場所が国土地理院に伝わります。
       </p>
-      <p><a href="/licenses.txt">使用しているライブラリと書体のライセンス</a></p>
+      <p><a :href="licenses">使用しているライブラリと書体のライセンス</a></p>
     </footer>
   </main>
 </template>

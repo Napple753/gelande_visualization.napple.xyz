@@ -4,10 +4,27 @@
   import { integer } from '@/lib/format.ts';
   import { ALL, useSkiLog } from '@/state/skiLog.ts';
 
-  const { key, log, exportGpx } = useSkiLog();
+  const { key, log, exportGpx, exportHtml } = useSkiLog();
   const skiAreaOnly = ref(true);
   const message = ref('');
   watch(log, () => (message.value = ''));
+
+  const saving = ref(false);
+
+  async function saveHtml() {
+    saving.value = true;
+    message.value = '保存用のページを作っています…';
+    try {
+      const { fileName, html, missing } = await exportHtml();
+      download(fileName, 'text/html', html);
+      message.value = `ページを保存しました。${missing ? '一部の地形は、開いたときに読み込みます。' : ''}`;
+    } catch (e) {
+      console.warn(e);
+      message.value = 'ページを保存できませんでした。通信状態を確認してください。';
+    } finally {
+      saving.value = false;
+    }
+  }
 
   function saveGpx() {
     const { fileName, text, count } = exportGpx(skiAreaOnly.value);
@@ -19,6 +36,10 @@
 <template>
   <section>
     <h2>保存</h2>
+    <button :disabled="saving" @click="saveHtml">このページをHTMLで保存</button>
+    <p>
+      軌跡と地形を含む1つのファイルになり、通信なしで開けます。スキー場にいた時間の軌跡だけが入ります。
+    </p>
     <button @click="saveGpx">
       {{ key === ALL ? '全日程の補正後GPXを保存' : '補正後のGPXを保存' }}
     </button>

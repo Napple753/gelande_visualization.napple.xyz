@@ -2,9 +2,12 @@
   import { onBeforeUnmount, onMounted, ref } from 'vue';
   import ResultScreen from '@/components/ResultScreen.vue';
   import StartScreen from '@/components/StartScreen.vue';
+  import type { SavedData } from '@/saved/format.ts';
   import { provideSkiLog } from '@/state/skiLog.ts';
 
+  const props = defineProps<{ saved?: SavedData | null }>();
   const store = provideSkiLog();
+  if (props.saved) store.restore(props.saved);
   const { log } = store;
   const dragging = ref(false);
 

@@ -24,6 +24,11 @@ function write(key: string, value: string) {
   }
 }
 
+/** 保存したページの値を、このページの中でだけ使う。端末に残っている値より優先する。 */
+export function overrideStorage(kind: 'name' | 'stop', id: string, value: string) {
+  memory.set(`${kind}:${id}`, value);
+}
+
 /** スキー場名や題名。id は日付、または `all:日付_日付…`。 */
 export const getName = (id: string) => read(`name:${id}`);
 export const setName = (id: string, name: string) => write(`name:${id}`, name.trim());
