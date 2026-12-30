@@ -28,22 +28,24 @@
     const label = 'date' in g ? `${shortDate(g.date)}・${g.runCount}本` : `${group.value}本目`;
     return { ...g, label };
   });
+  const resting = computed(() => props.log.stays.some((s) => s.index === head.value.index));
   const state = computed(() => {
     switch (point.value.k) {
       case Kind.lift:
         return 'リフト乗車中';
       case Kind.run:
-        return '滑走';
+        return '滑走中';
       case Kind.down:
         return 'リフトで下山中';
-      case Kind.dayBreak:
-        return '翌日へ';
       default:
-        return props.log.stays.some((s) => s.index === head.value.index)
-          ? '休憩・待機'
-          : '徒歩・待ち';
+        return resting.value ? '休憩・待機' : '徒歩・待ち';
     }
   });
+  // 桁数が変わっても単位の位置が動かないように、空白で幅をそろえる(標高は桁区切りを含めて 5 文字)。
+  const speedText = computed(() =>
+    String(resting.value ? 0 : Math.round(point.value.v)).padStart(3)
+  );
+  const heightText = computed(() => integer(head.value.z).padStart(5));
 
   // ---- 操作の表示。再生中にしばらく触らなければ隠す。 ----
   const awake = ref(true);
@@ -125,27 +127,25 @@
       @tap="onTap"
     />
 
-    <p v-if="!full || selected" class="live">
-      <template v-if="!full">
-        <span>{{ state }}</span>
-        <span v-if="point.k === Kind.run">
-          <b class="num">{{ Math.round(point.v) }}</b> km/h
-        </span>
-        <span>
-          標高 <b class="num">{{ integer(head.z) }}</b> m
-        </span>
-      </template>
-      <template v-else-if="selected">
-        <span>
-          {{ selected.label }} <b class="num">{{ integer(selected.length) }}</b> m
-        </span>
-        <span>
-          標高差 <b class="num">{{ integer(selected.drop) }}</b> m
-        </span>
-        <span>
-          最高 <b class="num">{{ selected.maxSpeed.toFixed(1) }}</b> km/h
-        </span>
-      </template>
+    <p v-if="!full" class="live now">
+      <span>状態: {{ state }}</span>
+      <span
+        >速度: <b>{{ speedText }}</b> km/h</span
+      >
+      <span
+        >標高: <b>{{ heightText }}</b> m</span
+      >
+    </p>
+    <p v-else-if="selected" class="live">
+      <span>
+        {{ selected.label }} <b class="num">{{ integer(selected.length) }}</b> m
+      </span>
+      <span>
+        標高差 <b class="num">{{ integer(selected.drop) }}</b> m
+      </span>
+      <span>
+        最高 <b class="num">{{ selected.maxSpeed.toFixed(1) }}</b> km/h
+      </span>
     </p>
 
     <div class="bar">
@@ -243,6 +243,17 @@
   }
   .live b {
     font-size: 22px;
+  }
+  /* 一番長い状態の文字でも、枠の幅が変わらないようにする。 */
+  .now {
+    display: grid;
+    min-width: 12em;
+    white-space: nowrap;
+  }
+  .now b {
+    font-family: ui-monospace, Menlo, Consolas, monospace;
+    font-size: 18px;
+    white-space: pre;
   }
   .bar {
     position: absolute;
