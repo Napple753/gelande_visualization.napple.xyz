@@ -1,10 +1,41 @@
 <script setup lang="ts">
-  // 基盤の動作確認用の仮のページ。アプリの実装で置き換える。
+  import { onBeforeUnmount, onMounted, ref } from 'vue';
+  import ResultScreen from '@/components/ResultScreen.vue';
+  import StartScreen from '@/components/StartScreen.vue';
+  import { provideSkiLog } from '@/state/skiLog.ts';
+
+  const store = provideSkiLog();
+  const { log } = store;
+  const dragging = ref(false);
+
+  function onDragOver(e: DragEvent) {
+    e.preventDefault();
+    dragging.value = true;
+  }
+  function onDragLeave(e: DragEvent) {
+    if (!e.relatedTarget) dragging.value = false;
+  }
+  function onDrop(e: DragEvent) {
+    e.preventDefault();
+    dragging.value = false;
+    // 結果画面へのドロップは、今の表示への追加として扱う。
+    if (e.dataTransfer) store.open(e.dataTransfer.files, !!log.value);
+  }
+
+  // 画面のどこに落としても受け取る。
+  onMounted(() => {
+    addEventListener('dragover', onDragOver);
+    addEventListener('dragleave', onDragLeave);
+    addEventListener('drop', onDrop);
+  });
+  onBeforeUnmount(() => {
+    removeEventListener('dragover', onDragOver);
+    removeEventListener('dragleave', onDragLeave);
+    removeEventListener('drop', onDrop);
+  });
 </script>
 
 <template>
-  <main>
-    <h1>滑走ログ 3D</h1>
-    <p>準備中です。</p>
-  </main>
+  <ResultScreen v-if="log" />
+  <StartScreen v-else :dragging="dragging" />
 </template>

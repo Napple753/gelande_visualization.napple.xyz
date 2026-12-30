@@ -1,0 +1,62 @@
+<script setup lang="ts">
+  import { ref, watch } from 'vue';
+  import { download } from '@/lib/download.ts';
+  import { integer } from '@/lib/format.ts';
+  import { ALL, useSkiLog } from '@/state/skiLog.ts';
+
+  const { key, log, exportGpx } = useSkiLog();
+  const skiAreaOnly = ref(true);
+  const message = ref('');
+  watch(log, () => (message.value = ''));
+
+  function saveGpx() {
+    const { fileName, text, count } = exportGpx(skiAreaOnly.value);
+    download(fileName, 'application/gpx+xml', text);
+    message.value = `GPXを書き出しました(${integer(count)}点)`;
+  }
+</script>
+
+<template>
+  <section>
+    <h2>保存</h2>
+    <button @click="saveGpx">
+      {{ key === ALL ? '全日程の補正後GPXを保存' : '補正後のGPXを保存' }}
+    </button>
+    <p>停止時間と合成の結果を反映します。</p>
+    <label><input v-model="skiAreaOnly" type="checkbox" />スキー場にいた時間だけにする</label>
+    <p v-if="!skiAreaOnly" class="alert">
+      車での移動や、宿・自宅の位置も含まれます。人に渡すときは注意してください。
+    </p>
+    <p role="status">{{ message }}</p>
+  </section>
+</template>
+
+<style scoped>
+  section {
+    display: grid;
+    align-content: start;
+    justify-items: start;
+    gap: 8px;
+  }
+  button {
+    margin-top: 6px;
+    min-height: 48px;
+    background: #fff;
+    color: var(--blue);
+  }
+  p:not(.alert) {
+    color: var(--ice);
+    font-size: 15px;
+  }
+  label {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 44px;
+  }
+  input {
+    width: 22px;
+    height: 22px;
+    accent-color: var(--hot);
+  }
+</style>

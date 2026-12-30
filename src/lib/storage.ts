@@ -1,0 +1,44 @@
+import { reactive } from 'vue';
+import type { TimeRange } from '@/core/index.ts';
+
+// localStorage が使えない環境(プライベートブラウズなど)では、ページを開いている間だけ保持する。
+const memory = reactive(new Map<string, string>());
+
+function read(key: string): string {
+  const cached = memory.get(key);
+  if (cached !== undefined) return cached;
+  try {
+    return localStorage.getItem(key) ?? '';
+  } catch {
+    return '';
+  }
+}
+
+function write(key: string, value: string) {
+  memory.set(key, value);
+  try {
+    if (value) localStorage.setItem(key, value);
+    else localStorage.removeItem(key);
+  } catch {
+    // memory に残っているので、このページでは使える。
+  }
+}
+
+/** スキー場名や題名。id は日付、または `all:日付_日付…`。 */
+export const getName = (id: string) => read(`name:${id}`);
+export const setName = (id: string, name: string) => write(`name:${id}`, name.trim());
+
+export function getStops(date: string): TimeRange[] {
+  try {
+    const v: unknown = JSON.parse(read(`stop:${date}`) || '[]');
+    if (!Array.isArray(v)) return [];
+    return v.filter(
+      (r): r is TimeRange => Array.isArray(r) && r.length === 2 && r.every(Number.isFinite)
+    );
+  } catch {
+    return [];
+  }
+}
+
+export const setStops = (date: string, stops: TimeRange[]) =>
+  write(`stop:${date}`, stops.length ? JSON.stringify(stops) : '');

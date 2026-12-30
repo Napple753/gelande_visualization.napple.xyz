@@ -10,6 +10,10 @@ export default defineConfig({
   // 既定の 5173 は、同じホストの他のプロジェクトの開発サーバーが使う。
   // .devcontainer/devcontainer.json の forwardPorts と揃える。
   server: { port: 5174, strictPort: true },
+  build: {
+    // 書体は文字の範囲ごとに分かれている。CSS に埋め込むと、使わない範囲まで読み込ませてしまう。
+    assetsInlineLimit: (file) => (/\.woff2?$/.test(file) ? false : undefined),
+  },
   test: {
     environment: 'jsdom',
     include: ['src/**/*.test.ts'],

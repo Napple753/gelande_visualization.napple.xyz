@@ -1,0 +1,374 @@
+import {
+  BoxGeometry,
+  BufferGeometry,
+  CanvasTexture,
+  ColorManagement,
+  CylinderGeometry,
+  DoubleSide,
+  Float32BufferAttribute,
+  LinearSRGBColorSpace,
+  Material,
+  Mesh,
+  MeshBasicMaterial,
+  type MeshBasicMaterialParameters,
+  type Object3D,
+  PerspectiveCamera,
+  PlaneGeometry,
+  Scene,
+  SphereGeometry,
+  Vector3,
+  WebGLRenderer,
+} from 'three';
+import { type Head, Kind, type Log, type PlotPoint, walkSpans } from '@/core/index.ts';
+import { liftsToDraw } from '@/courses/lifts.ts';
+import type { CourseOverlay, Place } from '@/courses/overlay.ts';
+import { sampleGrid, type Terrain } from '@/terrain/terrain.ts';
+import { forest, tube, TUBE_INDICES } from './meshes.ts';
+import type { PlanSource } from './PlanMap.ts';
+import { paintSnow } from './snow.ts';
+import { COLOR, FAST } from './style.ts';
+
+/** 高さの強調 */
+const EXAGGERATION = 1.3;
+
+// 雪面の絵や線の色を、指定した値のまま画面に出す。光源は使わないので、色空間の変換は要らない。
+ColorManagement.enabled = false;
+
+export interface View {
+  /** 向き(rad) */
+  yaw: number;
+  zoom: number;
+  /** 2 次元の図をずらす量(m) */
+  panX: number;
+  panY: number;
+}
+
+export interface Frame {
+  head: Head;
+  /** 終わりまで再生した状態。全体を見せる。 */
+  full: boolean;
+  /** 絞り込んでいる group(1 から)。0 なら全部。 */
+  group: number;
+  /** 現在位置をカメラが追う */
+  follow: boolean;
+  /** カメラを少しずつ動かす */
+  smooth: boolean;
+  view: View;
+}
+
+interface Line {
+  a: number;
+  b: number;
+  group: number;
+  geometry: BufferGeometry;
+  meshes: Mesh[];
+}
+
+const flat = (o: MeshBasicMaterialParameters) => new MeshBasicMaterial(o);
+
+export class SnowScene {
+  private readonly scene = new Scene();
+  private readonly camera = new PerspectiveCamera(28, 1, 1, 60000);
+  private readonly lines: Line[] = [];
+  private readonly stays: { mesh: Mesh; index: number }[] = [];
+  /** 2 次元の図を作る材料 */
+  readonly plan: PlanSource;
+  private readonly middle: Vector3;
+  private readonly focus: { center: Vector3; zoom: number }[];
+  private readonly target: Vector3;
+  private targetZoom = 1;
+  /** 線や印の大きさの倍率 */
+  private readonly big: number;
+  private readonly renderer: WebGLRenderer;
+  private readonly terrain: Terrain;
+  private readonly log: Log;
+  /** 乗ったリフトの名前と、その場所。group は、全体表示で乗った日(1 から)。 */
+  readonly liftNames: { name: string; position: Vector3; groups: number[] }[] = [];
+  private width = 0;
+  private height = 0;
+
+  constructor(
+    renderer: WebGLRenderer,
+    terrain: Terrain,
+    log: Log,
+    courses: CourseOverlay | null,
+    compact: boolean
+  ) {
+    this.renderer = renderer;
+    this.terrain = terrain;
+    this.log = log;
+    const { span } = terrain;
+    // 広い範囲を表示するときも見えるように、線や印を太らせる。
+    const big = (this.big =
+      span < 8000 ? Math.max(0.75, (span / 1900) ** 0.6) : 2.37 * (span / 8000) ** 0.9);
+    const thick = (compact ? 1.7 : 1.15) * big;
+
+    const art = this.addGround(courses, compact ? 7500 : 11000, Math.sqrt(big));
+    this.addTracks(thick);
+    const { ridden, others } = liftsToDraw(log, courses);
+    for (const { ends, name, groups } of ridden) {
+      this.addLift(ends, big, true);
+      const [a, b] = ends;
+      const position = this.place({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, 24);
+      if (name) this.liftNames.push({ name, position, groups });
+    }
+    for (const ends of others) this.addLift(ends, big, false);
+    this.plan = { terrain, log, art, ridden, others };
+
+    const { zMin, zMax } = log.summary;
+    this.middle = new Vector3(
+      (terrain.x0 + terrain.x1) / 2,
+      ((zMin + zMax) / 2 - terrain.lowest) * EXAGGERATION * 0.9,
+      -(terrain.y0 + terrain.y1) / 2
+    );
+    this.focus = log.kind === 'trip' ? log.groups.map((g) => this.focusOn(g.start, g.end)) : [];
+    this.target = this.middle.clone();
+  }
+
+  /** 地面の上 up(m) の位置を、立体の座標に直す。 */
+  private place({ x, y }: { x: number; y: number }, up: number) {
+    const { h, lowest } = this.terrain;
+    return new Vector3(x, (sampleGrid(this.terrain, h, x, y) - lowest) * EXAGGERATION + up, -y);
+  }
+
+  private focusOn(start: number, end: number) {
+    let x0 = Infinity;
+    let x1 = -Infinity;
+    let y0 = Infinity;
+    let y1 = -Infinity;
+    for (const p of this.log.points.slice(start, end + 1)) {
+      x0 = Math.min(x0, p.x);
+      x1 = Math.max(x1, p.x);
+      y0 = Math.min(y0, p.y);
+      y1 = Math.max(y1, p.y);
+    }
+    const size = Math.max(1200, Math.max(x1 - x0, y1 - y0) * 1.45);
+    return {
+      center: this.place({ x: (x0 + x1) / 2, y: (y0 + y1) / 2 }, 0),
+      zoom: Math.max(1, this.terrain.span / size),
+    };
+  }
+
+  /** 地面と木を置き、雪面の絵を返す。 */
+  private addGround(courses: CourseOverlay | null, maxTrees: number, treeScale: number) {
+    const t = this.terrain;
+    const { nx, ny } = t;
+    const art = paintSnow(t, this.log, courses, maxTrees);
+    const ground = new PlaneGeometry(t.x1 - t.x0, t.y1 - t.y0, nx - 1, ny - 1);
+    const v = ground.attributes.position;
+    for (let j = 0, n = 0; j < ny; j++) {
+      for (let i = 0; i < nx; i++, n++) {
+        v.setXYZ(
+          n,
+          t.x0 + ((t.x1 - t.x0) * i) / (nx - 1),
+          (t.h[n] - t.lowest) * EXAGGERATION,
+          -(t.y1 - ((t.y1 - t.y0) * j) / (ny - 1))
+        );
+      }
+    }
+    const map = new CanvasTexture(art.canvas);
+    map.anisotropy = 8;
+    this.scene.add(new Mesh(ground, flat({ map })));
+
+    // 切り口の側面
+    const bottom = -t.span * 0.055;
+    const wall = (ids: number[], color: string) => {
+      const position: number[] = [];
+      const index: number[] = [];
+      ids.forEach((n, k) => {
+        position.push(v.getX(n), v.getY(n), v.getZ(n), v.getX(n), bottom, v.getZ(n));
+        if (k) index.push(2 * k - 2, 2 * k - 1, 2 * k, 2 * k - 1, 2 * k + 1, 2 * k);
+      });
+      const g = new BufferGeometry();
+      g.setAttribute('position', new Float32BufferAttribute(position, 3));
+      g.setIndex(index);
+      this.scene.add(new Mesh(g, flat({ color, side: DoubleSide })));
+    };
+    const cols = [...Array(nx).keys()];
+    const rows = [...Array(ny).keys()];
+    wall(cols, '#5673cf');
+    wall(
+      cols.map((i) => (ny - 1) * nx + i),
+      '#7f9ae6'
+    );
+    wall(
+      rows.map((j) => j * nx),
+      '#5673cf'
+    );
+    wall(
+      rows.map((j) => j * nx + nx - 1),
+      '#a9c0fb'
+    );
+
+    this.scene.add(
+      forest(
+        art.trees.map(([x, y]) => this.place({ x, y }, -1)),
+        treeScale
+      )
+    );
+    return art.canvas;
+  }
+
+  private addTracks(thick: number) {
+    const { points, rides, groups, extra, stays } = this.log;
+    const isRide = (p: PlotPoint) => p.k === Kind.lift || p.k === Kind.down;
+    const path = points.map((p) => this.place(p, isRide(p) ? 15 : 5));
+    const add = (
+      a: number,
+      b: number,
+      group: number,
+      radius: number,
+      color: (i: number) => string
+    ) => {
+      if (b <= a) return;
+      const geometry = tube(path.slice(a, b + 1), radius * thick, color);
+      const solid = new Mesh(geometry, flat({ vertexColors: true, side: DoubleSide }));
+      // 地形の陰に隠れた部分を、半透明で透かす。
+      const ghost = new Mesh(
+        geometry,
+        flat({
+          vertexColors: true,
+          transparent: true,
+          opacity: 0.35,
+          depthTest: false,
+          side: DoubleSide,
+        })
+      );
+      ghost.renderOrder = 2;
+      this.scene.add(solid, ghost);
+      this.lines.push({ a, b, group, geometry, meshes: [solid, ghost] });
+    };
+    const addRun = (a: number, b: number, group: number) =>
+      add(a, b, group, 5, (i) =>
+        points[Math.min(a + i, b - 1)].v >= FAST ? COLOR.fast : COLOR.run
+      );
+
+    for (const s of walkSpans(this.log)) add(s.a, s.b, s.group, 2.4, () => COLOR.walk);
+    for (const r of rides) add(r.a, r.b, r.group, 2.6, () => COLOR.lift);
+    groups.forEach((g, i) => g.parts.forEach((p) => addRun(p.a, p.b, i + 1)));
+    for (const p of extra) addRun(p.a, p.b, 0);
+    for (const { index } of stays) {
+      const mesh = new Mesh(new SphereGeometry(7 * thick, 16, 12), flat({ color: COLOR.walk }));
+      mesh.position.copy(this.place(points[index], 6));
+      this.scene.add(mesh);
+      this.stays.push({ mesh, index });
+    }
+  }
+
+  /** 索と支柱と乗り場。支柱は装飾で、実際の位置ではない。 */
+  private addLift([a, b]: [Place, Place], big: number, ridden: boolean) {
+    const color = ridden ? COLOR.tower : COLOR.otherTower;
+    const count = Math.max(3, Math.round(Math.hypot(a.x - b.x, a.y - b.y) / 85));
+    const cable: Vector3[] = [];
+    for (let k = 0; k <= count; k++) {
+      const f = k / count;
+      const top = this.place({ x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f }, 15);
+      cable.push(top);
+      const tower = new Mesh(new CylinderGeometry(1.4 * big, 2 * big, 17, 5), flat({ color }));
+      tower.position.copy(top).y -= 8;
+      this.scene.add(tower);
+    }
+    this.scene.add(
+      new Mesh(
+        tube(cable, 1.1 * big, () => color),
+        flat({ vertexColors: true, side: DoubleSide })
+      )
+    );
+    if (!ridden) return;
+    for (const end of [cable[0], cable[count]]) {
+      const station = new Mesh(
+        new BoxGeometry(20 * big, 13 * big, 14 * big),
+        flat({ color: COLOR.station })
+      );
+      station.position.copy(end).y -= 8;
+      this.scene.add(station);
+    }
+  }
+
+  /** 再生中の現在位置 */
+  headPosition(head: Head) {
+    return this.place(head, 10);
+  }
+
+  /** points[index] の上に立てるラベルの位置 */
+  labelPosition(index: number) {
+    return this.place(this.log.points[index], 48 * this.big);
+  }
+
+  /** 拡大の上限。広い範囲ほど大きく拡大できる。 */
+  get maxZoom() {
+    return Math.max(6, this.terrain.span / 500);
+  }
+
+  resize(width: number, height: number) {
+    this.width = width;
+    this.height = height;
+    this.renderer.setSize(width, height, false);
+  }
+
+  render({ head, full, group, follow, smooth, view }: Frame) {
+    if (!this.width || !this.height) return;
+    for (const { a, b, group: g, geometry, meshes } of this.lines) {
+      const shown = full ? b - a : Math.max(0, Math.min(b - a, head.index - a));
+      geometry.setDrawRange(0, shown * TUBE_INDICES);
+      for (const m of meshes) m.visible = !group || g === group;
+    }
+    for (const { mesh, index } of this.stays) mesh.visible = !group && head.index >= index;
+
+    const { span } = this.terrain;
+    const focus = group ? this.focus[group - 1] : undefined;
+    const goal = follow
+      ? { center: this.headPosition(head), zoom: Math.max(1.6, span / 1100) }
+      : (focus ?? { center: this.middle, zoom: 1 });
+    // 途中で一時停止したときは、カメラを今の場所に留める。
+    if (follow || full || !smooth) {
+      const f = follow && smooth ? 0.05 : 1;
+      this.target.lerp(goal.center, f);
+      this.targetZoom += (goal.zoom - this.targetZoom) * f;
+    }
+
+    const elevation = 0.52;
+    const aspect = this.width / this.height;
+    const wide = this.log.kind === 'trip' && !group ? 1.75 : 2.25;
+    const distance =
+      (span * (aspect < 1.25 ? 2.7 / aspect ** 0.86 : wide)) / (view.zoom * this.targetZoom);
+    const { camera, target } = this;
+    camera.aspect = aspect;
+    camera.near = Math.max(1, distance * 0.05);
+    camera.far = distance + span * 3;
+    camera.position.set(
+      target.x + Math.sin(view.yaw) * Math.cos(elevation) * distance,
+      target.y + Math.sin(elevation) * distance,
+      target.z + Math.cos(view.yaw) * Math.cos(elevation) * distance
+    );
+    camera.lookAt(target);
+    camera.updateProjectionMatrix();
+    camera.updateMatrixWorld();
+    this.renderer.render(this.scene, camera);
+  }
+
+  /** 画面上の位置(px)。画面の外なら null。 */
+  project(position: Vector3): { x: number; y: number } | null {
+    const s = position.clone().project(this.camera);
+    if (Math.abs(s.x) > 1 || Math.abs(s.y) > 1 || s.z > 1) return null;
+    return { x: ((s.x + 1) / 2) * this.width, y: ((1 - s.y) / 2) * this.height };
+  }
+
+  dispose() {
+    this.scene.traverse((o: Object3D) => {
+      if (!(o instanceof Mesh)) return;
+      o.geometry.dispose();
+      if (o.material instanceof Material) {
+        if (o.material instanceof MeshBasicMaterial) o.material.map?.dispose();
+        o.material.dispose();
+      }
+    });
+  }
+}
+
+export function createRenderer(canvas: HTMLCanvasElement) {
+  const renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true });
+  renderer.outputColorSpace = LinearSRGBColorSpace;
+  renderer.setPixelRatio(Math.min(2, devicePixelRatio || 1));
+  return renderer;
+}
