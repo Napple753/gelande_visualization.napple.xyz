@@ -12,7 +12,11 @@
   import { useSkiLog } from '@/state/skiLog.ts';
   import type { Terrain } from '@/terrain/terrain.ts';
 
-  const props = defineProps<{ log: Log; playback: Playback }>();
+  const props = defineProps<{ log: Log; playback: Playback; expanded: boolean; idle: boolean }>();
+  /** 真上から見た 2 次元の図を見せる */
+  const flat = defineModel<boolean>('flat', { required: true });
+  /** なぞらずに、地図を軽く押した */
+  const emit = defineEmits<{ tap: [e: PointerEvent] }>();
   const { viewId, key, nameOf, terrainOf } = useSkiLog();
 
   const box = useTemplateRef('box');
@@ -21,8 +25,6 @@
   const tagElements = useTemplateRef<HTMLElement[]>('tagElements');
   const leads = ref('');
   const status = ref('');
-  /** 真上から見た 2 次元の図を見せる */
-  const flat = ref(false);
   const zoomed = ref(false);
   /** 再生中の現在位置(px)。見せないときは null。 */
   const marker = ref<{ x: number; y: number } | null>(null);
@@ -37,9 +39,10 @@
 
   interface Tag {
     text: string;
-    /** 印を付ける点。リフト名では使わない。 */
+    /** 印を付ける点。リフトと道路の名前では使わない。 */
     index?: number;
-    /** リフト名の場所 */
+    kind?: 'lift' | 'road';
+    /** リフトと道路の名前の場所 */
     position?: Vector3;
     /** 全体表示で日を絞ったとき、これらの日だけで見せる。 */
     groups?: number[];
@@ -48,7 +51,16 @@
 
   const buildTags = (): Tag[] => [
     ...pointTags(),
-    ...(scene.value?.liftNames ?? []).map(({ name, ...rest }) => ({ text: name, ...rest })),
+    ...(scene.value?.liftNames ?? []).map(({ name, ...rest }) => ({
+      text: name,
+      kind: 'lift' as const,
+      ...rest,
+    })),
+    ...(scene.value?.roadNames ?? []).map(({ name, position }) => ({
+      text: name,
+      kind: 'road' as const,
+      position,
+    })),
   ];
 
   function pointTags(): Tag[] {
@@ -103,12 +115,19 @@
       if (!p) return;
       const [w, h] = [e.offsetWidth, e.offsetHeight];
       const x = Math.max(2, Math.min(box.value!.clientWidth - w - 2, p.x - w / 2));
-      const y0 = p.y - 26;
+      const road = tag.kind === 'road';
+      // 道路の名前は、道の上に重ねて置く。
+      const y0 = road ? p.y - h / 2 : p.y - 26;
       let y = y0;
       const hits = () =>
         placed.some(
           (r) => x < r.x + r.w + 2 && r.x < x + w + 2 && y < r.y + r.h + 2 && r.y < y + h + 2
         );
+      // 道路の名前は補助なので、ほかと重なるなら出さない。
+      if (road && hits()) {
+        e.style.visibility = 'hidden';
+        return;
+      }
       for (let k = 1; k < 24 && hits(); k++) y = y0 + (k & 1 ? 1 : -1) * Math.ceil(k / 2) * 12;
       if (Math.abs(y - y0) > 13) path += `M${p.x} ${y > y0 ? y : y + h}L${p.x} ${p.y}`;
       placed.push({ x, y, w, h });
@@ -236,15 +255,15 @@
     zoomed.value = view.zoom > 1.01;
     draw();
   }
-  function toggleFlat() {
-    flat.value = !flat.value;
-    draw();
-  }
+  watch(flat, draw);
 
   /** なぞっている指やマウスの、前回の位置 */
   let drag: { x: number; y: number } | null = null;
+  /** 押してから動かした長さ(px) */
+  let moved = 0;
   function onDown(e: PointerEvent) {
     drag = { x: e.clientX, y: e.clientY };
+    moved = 0;
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
   }
   /** 立体図は回し、2 次元の図はずらす。 */
@@ -252,6 +271,7 @@
     if (!drag) return;
     const [dx, dy] = [e.clientX - drag.x, e.clientY - drag.y];
     drag = { x: e.clientX, y: e.clientY };
+    moved += Math.abs(dx) + Math.abs(dy);
     if (!flat.value) view.yaw -= dx * 0.007;
     else if (plan && !playing.value) {
       const [x, y] = [-plan.toMeters(dx), plan.toMeters(dy)];
@@ -261,13 +281,14 @@
     }
     if (!playing.value) draw();
   }
-  function onUp() {
+  function onUp(e: PointerEvent) {
+    if (drag && e.type === 'pointerup' && e.button === 0 && moved < 6) emit('tap', e);
     drag = null;
   }
 </script>
 
 <template>
-  <div ref="box" class="map">
+  <div ref="box" class="map" :class="{ expanded }">
     <canvas
       ref="canvas"
       role="img"
@@ -293,16 +314,13 @@
     <!-- v-show は表示の切り替えが遅れ、ラベルを置く時点で大きさを測れない。 -->
     <div class="overlay" :style="{ display: status ? 'none' : 'block' }">
       <svg aria-hidden="true"><path :d="leads" /></svg>
-      <span v-for="(t, i) in tags" :key="i" ref="tagElements" :class="{ lift: t.position }">{{
-        t.text
-      }}</span>
+      <span v-for="(t, i) in tags" :key="i" ref="tagElements" :class="t.kind">{{ t.text }}</span>
       <!-- 線やラベルに隠れないように、最後に置いて一番手前に出す。 -->
       <i v-if="marker" :style="{ transform: `translate(${marker.x}px, ${marker.y}px)` }"></i>
     </div>
-    <div class="view">
+    <div class="view" :class="{ idle }">
       <button aria-label="拡大" @click="zoomBy(1.35)">+</button>
       <button aria-label="縮小" @click="zoomBy(1 / 1.35)">−</button>
-      <button :aria-pressed="flat" @click="toggleFlat">真上</button>
     </div>
   </div>
 </template>
@@ -310,8 +328,7 @@
 <style scoped>
   .map {
     position: relative;
-    height: clamp(400px, 62vw, 680px);
-    margin-top: 4px;
+    height: 100%;
     overflow: hidden;
   }
   canvas {
@@ -328,6 +345,10 @@
   }
   /* 拡大しているときだけ、縦のなぞりも図の移動に使う。 */
   .plan.zoomed {
+    touch-action: none;
+  }
+  /* 全画面ではページを動かさないので、すべてのなぞりを地図の操作に使う。 */
+  .expanded canvas {
     touch-action: none;
   }
   .hidden {
@@ -379,18 +400,33 @@
     color: var(--ink);
     font-size: 13px;
   }
+  .overlay .road {
+    padding: 0 6px;
+    border: 1px solid #4a5a8c;
+    background: #ffe9ad;
+    color: var(--ink);
+    font-size: 12px;
+  }
   .view {
     position: absolute;
-    right: max(16px, 4vw);
-    top: 0;
+    right: 12px;
+    top: 12px;
     display: grid;
-    gap: 6px;
+    border-radius: 8px;
+    overflow: hidden;
+    transition: opacity 0.25s;
+  }
+  .view.idle {
+    opacity: 0;
   }
   .view button {
-    width: 48px;
+    width: 44px;
     padding: 0;
+    border-radius: 0;
+    background: rgb(5 14 56 / 72%);
+    font-size: 20px;
   }
-  .view button:not([aria-pressed='true']) {
-    background: var(--deep);
+  .view button + button {
+    border-top: 1px solid rgb(255 255 255 / 20%);
   }
 </style>

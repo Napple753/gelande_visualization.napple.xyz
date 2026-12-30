@@ -1,6 +1,9 @@
 /** これ以上の速度の滑走を朱色にする(km/h) */
 export const FAST = 40;
 
+/** 地図の下に重なる、再生の操作の高さ(px) */
+export const BAR = 84;
+
 export const COLOR = {
   run: '#1238c9',
   fast: '#ff4a22',
@@ -9,4 +12,7 @@ export const COLOR = {
   tower: '#28365f',
   otherTower: '#8794bb',
   station: '#ff5a36',
+  roadEdge: '#4a5a8c',
+  mainRoad: '#ffd97a',
+  road: '#f4f1e6',
 };

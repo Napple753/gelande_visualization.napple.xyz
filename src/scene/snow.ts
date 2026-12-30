@@ -1,6 +1,8 @@
 import type { Log } from '@/core/index.ts';
-import type { CourseOverlay } from '@/courses/overlay.ts';
+import { RoadLevel } from '@/courses/format.ts';
+import type { CourseOverlay, RoadLine } from '@/courses/overlay.ts';
 import { sampleGrid, type Terrain } from '@/terrain/terrain.ts';
+import { COLOR } from './style.ts';
 
 /** 絵の長い方の辺の画素数 */
 const PIXELS = 1400;
@@ -61,7 +63,43 @@ function shade(t: Terrain): Float32Array {
   return out;
 }
 
-/** 雪面の絵を描く。軌跡の周りとリフト線下を、コースとして白くする。登録されたコースとリフトも加える。 */
+/** 道路の幅。地上の長さ(m)と、広い範囲を描くときに見失わないための下限(画素)。 */
+const ROAD_WIDTH = {
+  [RoadLevel.major]: { meters: 13, pixels: 3 },
+  [RoadLevel.middle]: { meters: 10, pixels: 2 },
+  [RoadLevel.minor]: { meters: 6, pixels: 1 },
+};
+
+/** これより広い範囲(m)では、細い道を省く。 */
+const WIDE = 9000;
+
+/** 縁取りを付けた線で道路を描く。主要な道を上に重ねる。 */
+function paintRoads(ctx: CanvasRenderingContext2D, roads: RoadLine[], t: Terrain, scale: number) {
+  ctx.lineCap = ctx.lineJoin = 'round';
+  for (const level of [RoadLevel.minor, RoadLevel.middle, RoadLevel.major]) {
+    // 広い範囲では、細い道が網の目のように混み合うので省く。
+    if (level === RoadLevel.minor && t.span > WIDE) continue;
+    const path = new Path2D();
+    for (const r of roads) {
+      if (r.level !== level) continue;
+      r.points.forEach((p, i) => {
+        const [x, y] = [(p.x - t.x0) * scale, (t.y1 - p.y) * scale];
+        if (i) path.lineTo(x, y);
+        else path.moveTo(x, y);
+      });
+    }
+    const { meters, pixels } = ROAD_WIDTH[level];
+    const width = Math.max(pixels, meters * scale);
+    ctx.strokeStyle = COLOR.roadEdge;
+    ctx.lineWidth = width + Math.max(1.4, 4 * scale);
+    ctx.stroke(path);
+    ctx.strokeStyle = level === RoadLevel.major ? COLOR.mainRoad : COLOR.road;
+    ctx.lineWidth = width;
+    ctx.stroke(path);
+  }
+}
+
+/** 雪面の絵を描く。軌跡の周りとリフト線下を、コースとして白くする。登録されたコース・リフト・道路も加える。 */
 export function paintSnow(
   t: Terrain,
   log: Log,
@@ -130,7 +168,14 @@ export function paintSnow(
   }
   ctx.putImageData(image, 0, 0);
 
-  // 木。コースの上には置かず、標高 1900 m を超えると減らす。
+  const roads = newCanvas().getContext('2d', { willReadFrequently: true })!;
+  paintRoads(roads, courses?.roads ?? [], t, scale);
+  ctx.drawImage(roads.canvas, 0, 0);
+  // 道路の上には木を置かない。
+  const paved = roads.getImageData(0, 0, w, h).data;
+  for (let i = 0; i < course.length; i++) if (paved[4 * i + 3]) course[i] = 1;
+
+  // 木。コースと道路の上には置かず、標高 1900 m を超えると減らす。
   const next = random(7);
   const width = t.x1 - t.x0;
   const height = t.y1 - t.y0;

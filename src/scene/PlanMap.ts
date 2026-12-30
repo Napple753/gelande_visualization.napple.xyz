@@ -3,7 +3,7 @@ import type { RiddenLift } from '@/courses/lifts.ts';
 import type { Place } from '@/courses/overlay.ts';
 import type { Terrain } from '@/terrain/terrain.ts';
 import type { Frame } from './SnowScene.ts';
-import { COLOR, FAST } from './style.ts';
+import { BAR, COLOR, FAST } from './style.ts';
 
 export interface PlanSource {
   terrain: Terrain;
@@ -79,7 +79,7 @@ export class PlanMap {
   private toScreen({ x, y }: Place): [number, number] {
     return [
       this.width / 2 + (x - this.center.x) * this.scale,
-      this.height / 2 - (y - this.center.y) * this.scale,
+      (this.height - BAR) / 2 - (y - this.center.y) * this.scale,
     ];
   }
 
@@ -102,7 +102,7 @@ export class PlanMap {
       };
       this.centerZoom += (goal.zoom - this.centerZoom) * f;
     }
-    const fit = Math.min(this.width / (t.x1 - t.x0), this.height / (t.y1 - t.y0));
+    const fit = Math.min(this.width / (t.x1 - t.x0), (this.height - BAR) / (t.y1 - t.y0));
     this.scale = fit * view.zoom * this.centerZoom;
   }
 
@@ -202,7 +202,8 @@ export class PlanMap {
     const unit = 10 ** Math.floor(Math.log10(max));
     const length = ([5, 2].find((n) => n * unit <= max) ?? 1) * unit;
     const width = length * this.scale;
-    const y = this.height - 16;
+    // 再生の操作に重ならない高さに置く。
+    const y = this.height - BAR - 34;
     const text = `${length >= 1000 ? `${length / 1000} km` : `${length} m`}  北が上`;
     ctx.font = '700 13px "Zen Kaku Gothic New", sans-serif';
     ctx.fillStyle = 'rgb(10 26 92 / 80%)';

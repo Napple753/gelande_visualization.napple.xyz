@@ -1,0 +1,335 @@
+<script setup lang="ts">
+  import { computed, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue';
+  import { dateKey, Kind, type Log, type Timeline } from '@/core/index.ts';
+  import { clock, integer, shortDate } from '@/lib/format.ts';
+  import { useFullscreen } from '@/lib/fullscreen.ts';
+  import { type Playback, RATES } from '@/state/playback.ts';
+  import MapView from './MapView.vue';
+  import PlayerIcon from './PlayerIcon.vue';
+  import SeekBar from './SeekBar.vue';
+
+  const props = defineProps<{ log: Log; timeline: Timeline; playback: Playback }>();
+  const { position, group, playing, rate, speed, full, head, toggle, seek, skip } = props.playback;
+
+  const player = useTemplateRef('player');
+  const flat = ref(false);
+  const { native, filled, toggle: toggleFullscreen } = useFullscreen(player);
+  const expanded = computed(() => native.value || filled.value);
+
+  // ---- 表示する値 ----
+  const isTrip = computed(() => props.log.kind === 'trip');
+  const point = computed(() => props.log.points[head.value.index]);
+  const timeOf = (t: number) => (isTrip.value ? `${shortDate(dateKey(t))} ${clock(t)}` : clock(t));
+  const now = computed(() => timeOf(point.value.t));
+  const end = computed(() => timeOf(props.log.points[props.log.points.length - 1].t));
+  const selected = computed(() => {
+    const g = props.log.groups[group.value - 1];
+    if (!g) return null;
+    const label = 'date' in g ? `${shortDate(g.date)}・${g.runCount}本` : `${group.value}本目`;
+    return { ...g, label };
+  });
+  const state = computed(() => {
+    switch (point.value.k) {
+      case Kind.lift:
+        return 'リフト乗車中';
+      case Kind.run:
+        return '滑走';
+      case Kind.down:
+        return 'リフトで下山中';
+      case Kind.dayBreak:
+        return '翌日へ';
+      default:
+        return props.log.stays.some((s) => s.index === head.value.index)
+          ? '休憩・待機'
+          : '徒歩・待ち';
+    }
+  });
+
+  // ---- 操作の表示。再生中にしばらく触らなければ隠す。 ----
+  const awake = ref(true);
+  const menu = ref(false);
+  const idle = computed(() => playing.value && !awake.value && !menu.value);
+  let timer = 0;
+  function sleep() {
+    clearTimeout(timer);
+    awake.value = false;
+  }
+  function wake() {
+    awake.value = true;
+    clearTimeout(timer);
+    timer = window.setTimeout(sleep, 2800);
+  }
+  watch(playing, wake);
+  onBeforeUnmount(() => clearTimeout(timer));
+
+  function onMove(e: PointerEvent) {
+    if (e.pointerType === 'mouse' || e.buttons) wake();
+  }
+  function onLeave(e: PointerEvent) {
+    if (e.pointerType === 'mouse') sleep();
+  }
+
+  /** マウスでは再生と一時停止を切り替える。指では、再生中に隠れた操作を出し入れする。 */
+  function onTap(e: PointerEvent) {
+    if (menu.value) menu.value = false;
+    else if (e.pointerType === 'mouse') toggle();
+    else if (playing.value && awake.value) sleep();
+    else wake();
+  }
+
+  function setRate(r: number) {
+    rate.value = r;
+    menu.value = false;
+  }
+
+  function onKey(e: KeyboardEvent) {
+    wake();
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const target = e.target as HTMLElement;
+    // ボタンの上の空白キーは、そのボタンを押す操作に使う。
+    if (e.key === ' ' && target.closest('button')) return;
+    const step = speed.value * 3;
+    const actions: Record<string, () => void> = {
+      ' ': toggle,
+      k: toggle,
+      ArrowLeft: () => seek(position.value - step),
+      ArrowRight: () => seek(position.value + step),
+      f: toggleFullscreen,
+      Escape: () => (menu.value = false),
+    };
+    const action = actions[e.key];
+    if (!action) return;
+    if (e.key !== 'Escape') e.preventDefault();
+    action();
+  }
+</script>
+
+<template>
+  <section
+    ref="player"
+    class="player"
+    :class="{ filled, expanded, idle }"
+    aria-label="地図の再生"
+    tabindex="-1"
+    @pointermove="onMove"
+    @pointerleave="onLeave"
+    @focusin="wake"
+    @keydown="onKey"
+  >
+    <MapView
+      v-model:flat="flat"
+      :log="log"
+      :playback="playback"
+      :expanded="expanded"
+      :idle="idle"
+      @tap="onTap"
+    />
+
+    <p v-if="!full || selected" class="live">
+      <template v-if="!full">
+        <span>{{ state }}</span>
+        <span v-if="point.k === Kind.run">
+          <b class="num">{{ Math.round(point.v) }}</b> km/h
+        </span>
+        <span>
+          標高 <b class="num">{{ integer(head.z) }}</b> m
+        </span>
+      </template>
+      <template v-else-if="selected">
+        <span>
+          {{ selected.label }} <b class="num">{{ integer(selected.length) }}</b> m
+        </span>
+        <span>
+          標高差 <b class="num">{{ integer(selected.drop) }}</b> m
+        </span>
+        <span>
+          最高 <b class="num">{{ selected.maxSpeed.toFixed(1) }}</b> km/h
+        </span>
+      </template>
+    </p>
+
+    <div class="bar">
+      <SeekBar :log="log" :timeline="timeline" :playback="playback" :label="now" />
+      <div class="row">
+        <button
+          class="play"
+          :aria-label="playing ? '一時停止' : full ? '最初から再生' : '再生'"
+          @click="toggle"
+        >
+          <PlayerIcon :name="playing ? 'pause' : 'play'" />
+        </button>
+        <button :aria-label="isTrip ? '前の日へ' : '前の滑走へ'" @click="skip(-1)">
+          <PlayerIcon name="previous" />
+        </button>
+        <button :aria-label="isTrip ? '次の日へ' : '次の滑走へ'" @click="skip(1)">
+          <PlayerIcon name="next" />
+        </button>
+        <span class="time">
+          {{ now }}<span class="end"> / {{ end }}</span>
+        </span>
+        <div class="rate">
+          <button
+            :aria-expanded="menu"
+            aria-haspopup="true"
+            :aria-label="`再生速度 ${rate}倍`"
+            @click="menu = !menu"
+          >
+            {{ rate }}×
+          </button>
+          <div v-if="menu" class="menu" role="group" aria-label="再生速度">
+            <button
+              v-for="r in [...RATES].reverse()"
+              :key="r"
+              :aria-pressed="r === rate"
+              @click="setRate(r)"
+            >
+              {{ r }}×
+            </button>
+          </div>
+        </div>
+        <button :aria-label="flat ? '立体で見る' : '真上から見る'" @click="flat = !flat">
+          {{ flat ? '立体' : '真上' }}
+        </button>
+        <button
+          :aria-label="expanded ? '全画面をやめる' : '地図を全画面にする'"
+          @click="toggleFullscreen"
+        >
+          <PlayerIcon :name="expanded ? 'exit' : 'enter'" />
+        </button>
+      </div>
+    </div>
+  </section>
+</template>
+
+<style scoped>
+  .player {
+    position: relative;
+    height: clamp(420px, 56vw, 700px);
+    max-height: max(420px, 86svh);
+    overflow: hidden;
+    border-radius: 14px;
+    background: linear-gradient(#0f2fae, #0b2590);
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  .player:focus {
+    outline: 0;
+  }
+  .expanded {
+    height: 100%;
+    max-height: none;
+    border-radius: 0;
+  }
+  .filled {
+    position: fixed;
+    inset: 0;
+    z-index: 10;
+    height: 100dvh;
+  }
+  .live {
+    position: absolute;
+    left: 12px;
+    top: 12px;
+    max-width: calc(100% - 84px);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 14px;
+    padding: 4px 12px;
+    border-radius: 8px;
+    background: rgb(5 14 56 / 72%);
+    font-size: 14px;
+    pointer-events: none;
+  }
+  .live b {
+    font-size: 22px;
+  }
+  .bar {
+    position: absolute;
+    inset: auto 0 0;
+    padding: 34px 8px max(6px, env(safe-area-inset-bottom));
+    background: linear-gradient(transparent, rgb(5 14 56 / 88%) 62%);
+    transition: opacity 0.25s;
+    /* 上の余白では、下の地図を触れるようにする。 */
+    pointer-events: none;
+  }
+  .bar > * {
+    pointer-events: auto;
+  }
+  .idle {
+    cursor: none;
+  }
+  .idle .bar:not(:has(:focus-visible)) {
+    opacity: 0;
+  }
+  .idle .bar:not(:has(:focus-visible)) > * {
+    pointer-events: none;
+  }
+  .row {
+    display: flex;
+    align-items: center;
+  }
+  .row button {
+    display: grid;
+    place-items: center;
+    flex: none;
+    min-width: 44px;
+    height: 44px;
+    padding: 0 8px;
+    background: none;
+  }
+  .row button:hover {
+    background: rgb(255 255 255 / 16%);
+  }
+  .row button:focus-visible {
+    outline-offset: -3px;
+  }
+  .play :deep(svg) {
+    width: 34px;
+    height: 34px;
+  }
+  .time {
+    flex: 1;
+    padding-left: 8px;
+    overflow: hidden;
+    font-size: 14px;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .end {
+    color: var(--ice);
+  }
+  .rate {
+    position: relative;
+  }
+  .menu {
+    position: absolute;
+    right: 0;
+    bottom: 48px;
+    display: grid;
+    padding: 4px;
+    border-radius: 10px;
+    background: rgb(5 14 56 / 94%);
+  }
+  .menu button {
+    min-width: 76px;
+  }
+  .menu button[aria-pressed='true'] {
+    background: var(--hot);
+  }
+  @media (max-width: 600px) {
+    .player:not(.expanded) {
+      border-radius: 0;
+      height: max(420px, 112vw);
+    }
+    .bar {
+      padding-inline: 4px;
+    }
+    .end {
+      display: none;
+    }
+    .live {
+      font-size: 13px;
+    }
+  }
+</style>

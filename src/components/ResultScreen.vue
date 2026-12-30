@@ -7,14 +7,16 @@
   import ElevationSection from './ElevationSection.vue';
   import FilePanel from './FilePanel.vue';
   import FilePicker from './FilePicker.vue';
-  import MapView from './MapView.vue';
-  import PlaybackControls from './PlaybackControls.vue';
+  import GroupPicker from './GroupPicker.vue';
+  import MapPlayer from './MapPlayer.vue';
   import RunTable from './RunTable.vue';
   import SavePanel from './SavePanel.vue';
   import SummaryBand from './SummaryBand.vue';
 
-  // 保存したページは手元のファイルとして開くので、サイトの URL で指す。
-  const licenses = `${isSavedPage() ? 'https://gelande-visualization.napple.xyz' : ''}/licenses.txt`;
+  // 保存したページは見るためのもので、読み込みや保存の操作は出さない。
+  const saved = isSavedPage();
+  // 手元のファイルとして開くので、サイトの URL で指す。
+  const licenses = `${saved ? 'https://gelande-visualization.napple.xyz' : ''}/licenses.txt`;
   const store = useSkiLog();
   const { dates, key, name, busy, notice, viewId } = store;
   const log = computed(() => store.log.value!);
@@ -73,11 +75,11 @@
       <p v-if="notice" class="alert" role="status">{{ notice }}</p>
     </header>
 
-    <MapView :log="log" :playback="playback" />
+    <MapPlayer class="map" :log="log" :timeline="timeline" :playback="playback" />
 
-    <section class="wrap">
-      <PlaybackControls :log="log" :timeline="timeline" :playback="playback" />
-      <div class="buttons actions">
+    <section class="wrap picker">
+      <GroupPicker :log="log" :playback="playback" />
+      <div v-if="!saved" class="buttons">
         <FilePicker class="button" @pick="pick($event, true)">GPXを追加</FilePicker>
         <FilePicker class="button" @pick="pick($event, false)">開き直す</FilePicker>
         <span v-if="busy" role="status">読み込んでいます…</span>
@@ -95,7 +97,7 @@
 
     <section class="data">
       <div class="wrap">
-        <FilePanel />
+        <FilePanel v-if="!saved" />
         <SavePanel />
       </div>
     </section>
@@ -107,7 +109,7 @@
       </p>
       <p>
         地形:<a href="https://maps.gsi.go.jp/development/ichiran.html">国土地理院 標高タイル</a
-        >を加工して作成。コース・リフト・スキー場名:<a
+        >を加工して作成。コース・リフト・道路・スキー場名:<a
           href="https://www.openstreetmap.org/copyright"
           >© OpenStreetMap contributors</a
         >。白いコースは軌跡のまわりと登録されたコースを示した目安で、公式のゲレンデマップではありません。支柱と木は装飾です。
@@ -173,8 +175,21 @@
     font-weight: 700;
     font-size: 15px;
   }
-  .actions {
+  .map {
+    width: min(100% - 2 * max(16px, 4vw), 1240px - 2 * max(16px, 4vw));
+    margin: 14px auto 0;
+  }
+  .map:is(.filled, .expanded) {
+    width: 100%;
+    margin: 0;
+  }
+  .picker {
     padding-bottom: 26px;
+  }
+  @media (max-width: 600px) {
+    .map {
+      width: 100%;
+    }
   }
   .sheet {
     background: #fff;

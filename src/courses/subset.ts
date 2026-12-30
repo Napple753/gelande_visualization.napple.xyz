@@ -25,5 +25,6 @@ export function subsetCourses(data: CourseData, boxes: LatLonBox[]): CourseData 
     lines: data.lines.filter(keep),
     polygons: data.polygons.filter(keep),
     resorts: data.resorts.filter(([, outline]) => keep(outline)),
+    roads: data.roads?.filter(([, , line]) => keep(line)),
   };
 }

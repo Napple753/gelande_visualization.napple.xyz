@@ -21,12 +21,12 @@ import {
 } from 'three';
 import { type Head, Kind, type Log, type PlotPoint, walkSpans } from '@/core/index.ts';
 import { liftsToDraw } from '@/courses/lifts.ts';
-import type { CourseOverlay, Place } from '@/courses/overlay.ts';
+import { type CourseOverlay, type Place, roadLabels } from '@/courses/overlay.ts';
 import { sampleGrid, type Terrain } from '@/terrain/terrain.ts';
 import { forest, tube, TUBE_INDICES } from './meshes.ts';
 import type { PlanSource } from './PlanMap.ts';
 import { paintSnow } from './snow.ts';
-import { COLOR, FAST } from './style.ts';
+import { BAR, COLOR, FAST } from './style.ts';
 
 /** 高さの強調 */
 const EXAGGERATION = 1.3;
@@ -84,6 +84,8 @@ export class SnowScene {
   private readonly log: Log;
   /** 乗ったリフトの名前と、その場所。group は、全体表示で乗った日(1 から)。 */
   readonly liftNames: { name: string; position: Vector3; groups: number[] }[] = [];
+  /** 主な道路の名前と、その場所 */
+  readonly roadNames: { name: string; position: Vector3 }[];
   private width = 0;
   private height = 0;
 
@@ -114,6 +116,10 @@ export class SnowScene {
     }
     for (const ends of others) this.addLift(ends, big, false);
     this.plan = { terrain, log, art, ridden, others };
+    this.roadNames = roadLabels(courses?.roads ?? [], terrain).map(({ name, place }) => ({
+      name,
+      position: this.place(place, 0),
+    }));
 
     const { zMin, zMax } = log.summary;
     this.middle = new Vector3(
@@ -342,6 +348,8 @@ export class SnowScene {
       target.z + Math.cos(view.yaw) * Math.cos(elevation) * distance
     );
     camera.lookAt(target);
+    // 下に重なる再生の操作を避けて、少し上に寄せる。
+    camera.setViewOffset(this.width, this.height, 0, BAR / 2, this.width, this.height);
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld();
     this.renderer.render(this.scene, camera);

@@ -2,7 +2,7 @@ import { expect, test } from 'vitest';
 import { analyse, type Log } from '@/core/index.ts';
 import { Skier } from '@/core/simulate.ts';
 import { type CourseData, type LatLon, pack, unpack } from './format.ts';
-import { buildOverlay, matchLifts, resortName } from './overlay.ts';
+import { buildOverlay, matchLifts, resortName, roadLabels } from './overlay.ts';
 
 const log: Log = analyse(new Skier().wait(1).lift().run().lift().run().points);
 const at = (x: number, y: number): LatLon => [
@@ -55,4 +55,18 @@ test('並んだリフトを、近い組から 1 対 1 で対応づける', () =>
 
 test('乗ったリフトを含むスキー場の名前を選ぶ', () => {
   expect(resortName(data, log)).toBe('ここ');
+});
+
+test('道路の名前は、範囲の中を長く通る順に、道の途中に置く', () => {
+  const area = { x0: 0, x1: 1000, y0: 0, y1: 1000 };
+  const road = (name: string, ...xs: number[]) => ({
+    level: 0 as const,
+    name,
+    points: xs.map((x) => ({ x, y: 500 })),
+  });
+  const roads = [road('短', 400, 500), road('長', 100, 300, 900), road('', 0, 1000)];
+  const labels = roadLabels([...roads, road('外', 2000, 3000)], area);
+  expect(labels.map((l) => l.name)).toEqual(['長', '短']);
+  expect(labels[0].place).toEqual({ x: 600, y: 500 });
+  expect(roadLabels(roads, area, 1)).toHaveLength(1);
 });

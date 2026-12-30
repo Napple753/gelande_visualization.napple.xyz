@@ -1,16 +1,23 @@
 import { type Log, toLat, toLon, toX, toY } from '@/core/index.ts';
-import { type CourseData, type LatLon, type Packed, unpack } from './format.ts';
+import { type CourseData, type LatLon, type Packed, type RoadLevel, unpack } from './format.ts';
 
 export interface Place {
   x: number;
   y: number;
 }
 
-/** 表示中の座標系に直した、周辺のコースとリフト。 */
+export interface RoadLine {
+  level: RoadLevel;
+  name: string;
+  points: Place[];
+}
+
+/** 表示中の座標系に直した、周辺のコース・リフト・道路。 */
 export interface CourseOverlay {
   lifts: { name: string; ends: [Place, Place] }[];
   lines: Place[][];
   polygons: Place[][];
+  roads: RoadLine[];
 }
 
 interface Area {
@@ -20,7 +27,7 @@ interface Area {
   y1: number;
 }
 
-/** area にかかるコースと、両端が area に入るリフトを取り出す。無ければ null。 */
+/** area にかかるコース・道路と、両端が area に入るリフトを取り出す。無ければ null。 */
 export function buildOverlay(data: CourseData, log: Log, area: Area): CourseOverlay | null {
   const project = ([lat, lon]: LatLon): Place => ({ x: toX(log, lon), y: toY(log, lat) });
   const inside = ({ x, y }: Place) => x >= area.x0 && x <= area.x1 && y >= area.y0 && y <= area.y1;
@@ -29,8 +36,46 @@ export function buildOverlay(data: CourseData, log: Log, area: Area): CourseOver
   const lifts = data.lifts
     .map(([name, ends]) => ({ name, ends: unpack(ends).map(project) as [Place, Place] }))
     .filter((l) => l.ends.every(inside));
-  const overlay = { lifts, lines: near(data.lines), polygons: near(data.polygons) };
-  return lifts.length + overlay.lines.length + overlay.polygons.length ? overlay : null;
+  const roads = (data.roads ?? [])
+    .map(([level, name, line]) => ({ level, name, points: unpack(line).map(project) }))
+    .filter((r) => r.points.some(inside));
+  const overlay = { lifts, lines: near(data.lines), polygons: near(data.polygons), roads };
+  return Object.values(overlay).some((list) => list.length) ? overlay : null;
+}
+
+/** 名前を出す道路と、その場所。範囲の中を長く通る順に count 本まで選ぶ。 */
+export function roadLabels(
+  roads: RoadLine[],
+  { x0, x1, y0, y1 }: Area,
+  count = 4
+): { name: string; place: Place }[] {
+  // 端の近くは名前が切れやすいので、少し内側だけを見る。
+  const [mx, my] = [(x1 - x0) * 0.06, (y1 - y0) * 0.06];
+  const found = new Map<string, { length: number; pieces: { from: Place; to: Place }[] }>();
+  for (const { name, points } of roads) {
+    if (!name) continue;
+    const road = found.get(name) ?? { length: 0, pieces: [] };
+    for (let i = 1; i < points.length; i++) {
+      const [from, to] = [points[i - 1], points[i]];
+      const [x, y] = [(from.x + to.x) / 2, (from.y + to.y) / 2];
+      if (x < x0 + mx || x > x1 - mx || y < y0 + my || y > y1 - my) continue;
+      road.length += Math.hypot(to.x - from.x, to.y - from.y);
+      road.pieces.push({ from, to });
+    }
+    if (road.pieces.length) found.set(name, road);
+  }
+  return [...found]
+    .sort((a, b) => b[1].length - a[1].length)
+    .slice(0, count)
+    .map(([name, { length, pieces }]) => {
+      // 長さの真ん中
+      let rest = length / 2;
+      const piece =
+        pieces.find(({ from, to }) => (rest -= Math.hypot(to.x - from.x, to.y - from.y)) <= 0) ??
+        pieces[0];
+      const { from, to } = piece;
+      return { name, place: { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 } };
+    });
 }
 
 type Ends = readonly [Place, Place];
