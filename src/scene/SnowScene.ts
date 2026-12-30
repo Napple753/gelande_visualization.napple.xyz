@@ -38,9 +38,6 @@ export interface View {
   /** 向き(rad) */
   yaw: number;
   zoom: number;
-  /** 2 次元の図をずらす量(m) */
-  panX: number;
-  panY: number;
 }
 
 export interface Frame {

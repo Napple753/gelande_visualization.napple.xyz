@@ -14,6 +14,15 @@ export interface PlanSource {
   others: [Place, Place][];
 }
 
+export interface PlanView {
+  zoom: number;
+  /** 図をずらした量(m) */
+  panX: number;
+  panY: number;
+}
+
+export type PlanFrame = Pick<Frame, 'head' | 'full' | 'group'> & { view: PlanView };
+
 type GroupSpan = Span & { group: number };
 
 /** 真上から見た 2 次元の図。北が上で、線の太さは拡大しても変わらない。 */
@@ -25,7 +34,6 @@ export class PlanMap {
   private readonly middle: Place;
   private readonly focus: { center: Place; zoom: number }[];
   private center: Place;
-  private centerZoom = 1;
   private width = 0;
   private height = 0;
   /** 1 m あたりの画素数(CSS px) */
@@ -88,27 +96,13 @@ export class PlanMap {
     return x < 0 || y < 0 || x > this.width || y > this.height ? null : { x, y };
   }
 
-  private moveCamera({ head, full, group, follow, smooth, view }: Frame) {
+  /** 全体(日を絞ったときは、その日の範囲)を見せる。再生中も追わず、動かすのは見る人の操作だけにする。 */
+  private moveCamera({ group, view }: PlanFrame) {
     const { terrain: t } = this.source;
-    const goal = follow
-      ? { center: head, zoom: Math.max(1.6, t.span / 1600) }
-      : (this.focus[group - 1] ?? { center: this.middle, zoom: 1 });
-    // 途中で一時停止したときは、今の場所に留める。
-    if (follow || full || !smooth) {
-      const f = follow && smooth ? 0.05 : 1;
-      this.center = {
-        x: this.center.x + (goal.center.x + view.panX - this.center.x) * f,
-        y: this.center.y + (goal.center.y + view.panY - this.center.y) * f,
-      };
-      this.centerZoom += (goal.zoom - this.centerZoom) * f;
-    }
+    const { center, zoom } = this.focus[group - 1] ?? { center: this.middle, zoom: 1 };
+    this.center = { x: center.x + view.panX, y: center.y + view.panY };
     const fit = Math.min(this.width / (t.x1 - t.x0), (this.height - BAR) / (t.y1 - t.y0));
-    this.scale = fit * view.zoom * this.centerZoom;
-  }
-
-  /** 図をずらす(m)。一時停止中は基準の場所が動かないので、直接ずらす。 */
-  pan(dx: number, dy: number) {
-    this.center = { x: this.center.x + dx, y: this.center.y + dy };
+    this.scale = fit * view.zoom * zoom;
   }
 
   private stroke(path: Path2D, width: number, color: string) {
@@ -117,7 +111,7 @@ export class PlanMap {
     this.ctx.stroke(path);
   }
 
-  render(frame: Frame) {
+  render(frame: PlanFrame) {
     if (!this.width || !this.height) return;
     this.moveCamera(frame);
     const { ctx } = this;

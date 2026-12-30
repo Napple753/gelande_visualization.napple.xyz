@@ -5,7 +5,7 @@
   import { integer, shortDate } from '@/lib/format.ts';
   import { loadCourses } from '@/courses/load.ts';
   import { buildOverlay } from '@/courses/overlay.ts';
-  import { PlanMap } from '@/scene/PlanMap.ts';
+  import { PlanMap, type PlanView } from '@/scene/PlanMap.ts';
   import type { SnowScene, View } from '@/scene/SnowScene.ts';
   import { messageOf } from '@/state/messages.ts';
   import { type Playback, reducedMotion } from '@/state/playback.ts';
@@ -25,11 +25,13 @@
   const tagElements = useTemplateRef<HTMLElement[]>('tagElements');
   const leads = ref('');
   const status = ref('');
+  /** 真上の図を拡大している */
   const zoomed = ref(false);
   /** 再生中の現在位置(px)。見せないときは null。 */
   const marker = ref<{ x: number; y: number } | null>(null);
 
-  const view: View = { yaw: 0, zoom: 1, panX: 0, panY: 0 };
+  const view: View = { yaw: 0, zoom: 1 };
+  const planView: PlanView = { zoom: 1, panX: 0, panY: 0 };
   let plan: PlanMap | null = null;
   const calm = reducedMotion();
   let renderer: WebGLRenderer | null = null;
@@ -140,15 +142,9 @@
     const s = scene.value;
     if (!s) return;
     const { head, full, group, playing } = props.playback;
-    const target = flat.value && plan ? plan : s;
-    target.render({
-      head: head.value,
-      full: full.value,
-      group: group.value,
-      follow: playing.value && !calm,
-      smooth: !calm,
-      view,
-    });
+    const shown = { head: head.value, full: full.value, group: group.value };
+    if (flat.value && plan) plan.render({ ...shown, view: planView });
+    else s.render({ ...shown, follow: playing.value && !calm, smooth: !calm, view });
     placeTags(s);
     marker.value = full.value ? null : toScreen(s, s.headPosition(head.value));
   }
@@ -179,13 +175,18 @@
     resize();
   }
 
+  /** 真上の図を、全体が見える状態に戻す。 */
+  function resetPlan() {
+    Object.assign(planView, { zoom: 1, panX: 0, panY: 0 });
+    zoomed.value = false;
+  }
+
   /** 地形から作り直す。 */
   async function rebuild() {
     const id = ++job;
     view.yaw = initialYaw();
     view.zoom = 1;
-    view.panX = view.panY = 0;
-    zoomed.value = false;
+    resetPlan();
     scene.value?.dispose();
     scene.value = null;
     plan = null;
@@ -242,8 +243,8 @@
   onBeforeUnmount(() => document.fonts?.removeEventListener('loadingdone', draw));
   const { position, playing, group } = props.playback;
   watch([position, playing, group], ([p, , g], [old, , oldGroup]) => {
-    if (playing.value || g !== oldGroup) view.panX = view.panY = 0;
-    if (playing.value && !calm) {
+    if (g !== oldGroup) resetPlan();
+    if (playing.value && !calm && !flat.value) {
       // 再生中は、1 秒に 0.06 rad ずつゆっくり回す。
       view.yaw += (Math.max(0, p - old) / props.playback.speed.value) * 0.06;
     }
@@ -251,8 +252,9 @@
   });
 
   function zoomBy(f: number) {
-    view.zoom = Math.max(0.7, Math.min(scene.value?.maxZoom ?? 6, view.zoom * f));
-    zoomed.value = view.zoom > 1.01;
+    const target = flat.value ? planView : view;
+    target.zoom = Math.max(0.7, Math.min(scene.value?.maxZoom ?? 6, target.zoom * f));
+    zoomed.value = planView.zoom > 1.01;
     draw();
   }
   watch(flat, draw);
@@ -273,11 +275,9 @@
     drag = { x: e.clientX, y: e.clientY };
     moved += Math.abs(dx) + Math.abs(dy);
     if (!flat.value) view.yaw -= dx * 0.007;
-    else if (plan && !playing.value) {
-      const [x, y] = [-plan.toMeters(dx), plan.toMeters(dy)];
-      view.panX += x;
-      view.panY += y;
-      plan.pan(x, y);
+    else if (plan) {
+      planView.panX -= plan.toMeters(dx);
+      planView.panY += plan.toMeters(dy);
     }
     if (!playing.value) draw();
   }
