@@ -295,7 +295,8 @@
       @pointercancel="onUp"
     ></canvas>
     <p v-if="status" class="status" role="status">{{ status }}</p>
-    <div v-show="!status" class="overlay">
+    <!-- v-show は表示の切り替えが遅れ、ラベルを置く時点で大きさを測れない。 -->
+    <div class="overlay" :style="{ display: status ? 'none' : 'block' }">
       <svg aria-hidden="true"><path :d="leads" /></svg>
       <span v-for="(t, i) in tags" :key="i" ref="tagElements" :class="{ lift: t.position }">{{
         t.text
