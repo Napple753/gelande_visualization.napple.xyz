@@ -6,6 +6,21 @@ export type LatLon = [lat: number, lon: number];
 /** 座標は 0.00001 度(約 1 m)単位の整数。2 点目からは、前の点との差。 */
 export type Packed = number[];
 
+/** 道路の種類。数が小さいほど主要。 */
+export const RoadLevel = { major: 0, middle: 1, minor: 2 } as const;
+export type RoadLevel = (typeof RoadLevel)[keyof typeof RoadLevel];
+
+/** 名前は幹線道路だけに付け、無ければ空文字。 */
+export type Road = [level: RoadLevel, name: string, line: Packed];
+
+/** スキー場の周辺の道路。コースとは別のファイルに置く。 */
+export interface RoadData {
+  /** OpenStreetMap のデータの日時 */
+  date: string;
+  license: string;
+  roads: Road[];
+}
+
 export interface CourseData {
   /** OpenStreetMap のデータの日時 */
   date: string;
@@ -18,6 +33,8 @@ export interface CourseData {
   polygons: Packed[];
   /** スキー場の範囲 */
   resorts: [name: string, outline: Packed][];
+  /** スキー場の周辺の道路。読み込めなかったときは無い。 */
+  roads?: Road[];
 }
 
 const UNIT = 1e5;

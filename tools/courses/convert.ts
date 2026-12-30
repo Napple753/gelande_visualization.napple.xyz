@@ -15,7 +15,7 @@ export interface OsmElement {
 
 /** 人を運ばないもの、線でないもの */
 const NOT_LIFT = new Set(['station', 'pylon', 'goods', 'zip_line']);
-const M_PER_DEG = 111195;
+export const M_PER_DEG = 111195;
 
 /** 線を、ずれが tolerance(m)に収まるように間引く(Douglas–Peucker 法)。 */
 export function simplify(points: LatLon[], tolerance: number): LatLon[] {
@@ -40,7 +40,7 @@ export function simplify(points: LatLon[], tolerance: number): LatLon[] {
   ];
 }
 
-const toPoints = (geometry: OsmElement['geometry']): LatLon[] =>
+export const toPoints = (geometry: OsmElement['geometry']): LatLon[] =>
   (geometry ?? []).flatMap((p): LatLon[] => (p ? [[p.lat, p.lon]] : []));
 
 /** 要素の線。relation は外側の線だけを使う。 */
