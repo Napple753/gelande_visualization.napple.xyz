@@ -275,6 +275,17 @@ export function analyse(
     last++;
   }
 
+  if (!origin) {
+    // 原点は保存する HTML にも入る。宿や自宅の位置が残らないように、スキー場にいた時間の点だけで決め直す。
+    const [from, to] = [thinned[first].t, thinned[last].t];
+    const inside = source.filter((p) => p.t >= from && p.t <= to);
+    const center = {
+      lat0: median(inside.map((p) => p.lat)),
+      lon0: median(inside.map((p) => p.lon)),
+    };
+    return analyse(source, stops, center, config);
+  }
+
   const kind: Kind[] = Array(thinned.length).fill(Kind.walk);
   for (const r of rides) kind.fill(r.up ? Kind.lift : Kind.down, r.a, r.b);
   for (const lap of [...laps, rest]) for (const [a, b] of lap.parts) kind.fill(Kind.run, a, b);

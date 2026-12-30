@@ -156,3 +156,12 @@ test('全体表示は日ごとの合計になり、再生は休憩や日の区�
   expect(headAt(trip, timeline, timeline.playEnd).index).toBe(trip.points.length - 1);
   expect(headAt(trip, timeline, 0).index).toBe(0);
 });
+
+test('宿での記録の方が長くても、座標の原点はスキー場の中になる', () => {
+  const { points } = day().drive().wait(600);
+  const { lat0, lon0 } = analyse(points);
+  const near = analyse(day().points);
+  // 宿は、スキー場から緯度・経度とも 0.17 度以上離れている。
+  expect(Math.abs(lat0 - near.lat0)).toBeLessThan(0.01);
+  expect(Math.abs(lon0 - near.lon0)).toBeLessThan(0.01);
+});
