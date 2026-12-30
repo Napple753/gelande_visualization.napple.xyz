@@ -1,15 +1,8 @@
-let captured: string | null = null;
+/** 保存したページの中で動いているか。データを入れる要素は、保存用のページにだけある。 */
+export const isSavedPage = () => document.getElementById('saved') !== null;
 
-/** 保存したページの中では、開いた直後の自分自身をひな形にする。通信なしで保存し直すため。 */
-export function captureTemplate() {
-  captured = `<!doctype html>\n${document.documentElement.outerHTML}`;
-}
-
-/** 保存したページの中で動いているか */
-export const isSavedPage = () => captured !== null;
-
+/** 保存用のページのひな形 */
 export async function loadTemplate(): Promise<string> {
-  if (captured !== null) return captured;
   const res = await fetch(`${import.meta.env.BASE_URL}saved.html`);
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   return res.text();

@@ -1,11 +1,18 @@
 <script setup lang="ts">
-  import { ref, watch } from 'vue';
+  import { computed, ref, watch } from 'vue';
   import { download } from '@/lib/download.ts';
   import { integer } from '@/lib/format.ts';
+  import { isSavedPage } from '@/saved/template.ts';
   import { ALL, useSkiLog } from '@/state/skiLog.ts';
 
   const { key, log, exportGpx, exportHtml } = useSkiLog();
+  // 保存したページには、スキー場にいた時間の点しか入っていない。
+  const saved = isSavedPage();
   const skiAreaOnly = ref(true);
+  const gpxLabel = computed(() => {
+    if (saved) return key.value === ALL ? '全日程のGPXをダウンロード' : 'GPXをダウンロード';
+    return key.value === ALL ? '全日程の補正後GPXを保存' : '補正後のGPXを保存';
+  });
   const message = ref('');
   watch(log, () => (message.value = ''));
 
@@ -35,16 +42,20 @@
 
 <template>
   <section>
-    <h2>保存</h2>
-    <button :disabled="saving" @click="saveHtml">このページをHTMLで保存</button>
-    <p>
-      軌跡と地形を含む1つのファイルになり、通信なしで開けます。スキー場にいた時間の軌跡だけが入ります。
-    </p>
+    <h2>{{ saved ? 'GPXのダウンロード' : '保存' }}</h2>
+    <template v-if="!saved">
+      <button :disabled="saving" @click="saveHtml">このページをHTMLで保存</button>
+      <p>
+        軌跡と地形を含む1つのファイルになり、通信なしで開けます。スキー場にいた時間の軌跡だけが入ります。
+      </p>
+    </template>
     <button @click="saveGpx">
-      {{ key === ALL ? '全日程の補正後GPXを保存' : '補正後のGPXを保存' }}
+      {{ gpxLabel }}
     </button>
     <p>停止時間と合成の結果を反映します。</p>
-    <label><input v-model="skiAreaOnly" type="checkbox" />スキー場にいた時間だけにする</label>
+    <label v-if="!saved"
+      ><input v-model="skiAreaOnly" type="checkbox" />スキー場にいた時間だけにする</label
+    >
     <p v-if="!skiAreaOnly" class="alert">
       車での移動や、宿・自宅の位置も含まれます。人に渡すときは注意してください。
     </p>

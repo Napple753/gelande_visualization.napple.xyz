@@ -24,6 +24,10 @@ async function buildSavedPage(): Promise<string> {
       chunkSizeWarningLimit: Infinity,
       rolldownOptions: {
         input: path('./src/saved/main.ts'),
+        // Vite の先読みの処理に残る import.meta は、1 つのファイルでは使われない。
+        transform: {
+          define: { 'import.meta.resolve': 'undefined', 'import.meta.url': '""' },
+        },
         output: { format: 'iife', codeSplitting: false },
       },
     },
