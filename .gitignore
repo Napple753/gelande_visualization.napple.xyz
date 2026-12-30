@@ -1,0 +1,29 @@
+.DS_Store
+node_modules
+
+# Build output
+dist
+
+# local env files
+.env.local
+.env.*.local
+
+# Log files
+*.log
+
+# Editor directories and files
+.idea
+*.sw?
+
+# Claude Code の個人設定
+.claude/settings.local.json
+
+# wrangler (Cloudflare) local state
+.wrangler/
+.dev.vars*
+
+tmp/
+
+# GPS の記録。自宅や宿の位置を含みうるので、公開リポジトリに誤って入れないよう無視する。
+# テストデータにするときは、スキー場にいた時間だけに切り出したものを `git add -f` で足す。
+*.gpx

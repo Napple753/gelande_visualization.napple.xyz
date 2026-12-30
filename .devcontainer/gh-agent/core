@@ -1,0 +1,364 @@
+#!/bin/bash
+# gh-agent core: the only code in the dev container that can read the GitHub
+# App's private key and the installation tokens minted from it. It runs as the system user `ghagent`, reached from the `node` user
+# (Claude Code) only through sudo:
+#
+#   node ALL=(ghagent) NOPASSWD: /usr/local/libexec/gh-agent/core
+#
+# Everything a caller passes is untrusted. This script checks every argument
+# against a fixed list of operations and patterns, and has no route for anything
+# else (merge, release, tags, arbitrary `gh api`, workflows, editing issues or
+# PRs).
+# The policy and the reasons are in .devcontainer/README.md and docs/adr/.
+#
+# It never runs git inside a worktree (the caller can plant .git/config, hooks
+# or fsmonitor there). The only repository it touches is its own bare relay;
+# pushes come in as a git bundle on stdin.
+set -euo pipefail
+
+readonly REPO=Napple753/gelande_visualization.napple.xyz
+readonly URL="https://github.com/$REPO.git"
+readonly STATE=/var/lib/gh-agent
+readonly SECRET="$STATE/secret"
+readonly APP_ID="$SECRET/app-id" # the App's client ID (Iv...) or App ID
+readonly APP_KEY="$SECRET/app-key.pem"
+readonly INSTALLATION="$SECRET/installation-id"
+readonly TOKEN="$SECRET/token"             # the current installation token
+readonly TOKEN_EXP="$SECRET/token-expires" # its expiry, in Unix seconds
+# The bot's git identity, included by Claude Code's git in the container
+# (GIT_CONFIG_* in /etc/claude-code/managed-settings.json). Not secret.
+readonly IDENTITY="$STATE/identity.gitconfig"
+readonly API=https://api.github.com
+# What an installation token may do, whatever the App itself is granted.
+# No workflows: GitHub refuses pushes that change .github/workflows.
+readonly TOKEN_REQUEST='{"repositories":["gelande_visualization.napple.xyz"],"permissions":{"contents":"write","pull_requests":"write","issues":"read","actions":"read","metadata":"read"}}'
+readonly RELAY="$STATE/relay.git"
+# feature/<name>[/<name>...]; names of letters, digits, '.', '_' and '-'.
+readonly BRANCH_RE='^feature/[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$'
+readonly NUMBER_RE='^[1-9][0-9]{0,6}$'
+
+# Drop the caller's environment (sudo's env_reset already does most of this)
+# and set only what this script needs.
+for v in $(compgen -e); do
+  case "$v" in PATH | LANG | LC_ALL | TZ | TERM) ;; *) unset "$v" 2>/dev/null || true ;; esac
+done
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+export HOME="$STATE"
+export LANG="${LANG:-C.UTF-8}"
+export GIT_CONFIG_NOSYSTEM=1 # /etc/gitconfig has VS Code's credential helper
+export GIT_CONFIG_GLOBAL=/dev/null
+export GIT_TERMINAL_PROMPT=0
+export GH_CONFIG_DIR="$STATE/gh-config"
+export GH_PROMPT_DISABLED=1
+export GH_NO_UPDATE_NOTIFIER=1
+umask 022
+cd "$STATE"
+
+die() {
+  echo "gh-agent: $*" >&2
+  exit 2
+}
+
+b64url() {
+  openssl base64 -A | tr '+/' '-_' | tr -d '='
+}
+
+# A JWT signed with the App's private key, valid for 9 minutes (GitHub allows
+# 10). Only for minting installation tokens and reading the App's own data.
+app_jwt() {
+  local id now header payload iss
+  id="$(cat "$APP_ID")"
+  now="$(date +%s)"
+  if [[ "$id" =~ ^[0-9]+$ ]]; then iss="$id"; else iss="\"$id\""; fi
+  header="$(printf '{"alg":"RS256","typ":"JWT"}' | b64url)"
+  # iat 60 s in the past, against clock drift.
+  payload="$(printf '{"iat":%d,"exp":%d,"iss":%s}' $((now - 60)) $((now + 540)) "$iss" | b64url)"
+  printf '%s.%s.%s' "$header" "$payload" \
+    "$(printf '%s.%s' "$header" "$payload" | openssl dgst -sha256 -sign "$APP_KEY" -binary | b64url)"
+}
+
+# curl against the REST API with a bearer credential. The credential goes in on
+# stdin as a header, never on the command line (node can read other users'
+# command lines in /proc). Extra arguments go to curl.
+api() {
+  local cred="$1"
+  shift
+  printf 'Authorization: Bearer %s\n' "$cred" |
+    curl --silent --show-error --fail-with-body --max-time 30 --proto =https \
+      -H @- -H 'Accept: application/vnd.github+json' -H 'X-GitHub-Api-Version: 2022-11-28' \
+      "$@"
+}
+
+need_app() {
+  [ -s "$APP_ID" ] && [ -s "$APP_KEY" ] && [ -s "$INSTALLATION" ] ||
+    die "no GitHub App; a person runs 'gh-agent login' first"
+}
+
+# Make sure $TOKEN holds an installation token that is valid for at least 10
+# more minutes, minting a new one when it is not. Serialized with flock, so
+# parallel calls mint at most one.
+need_token() {
+  need_app
+  exec 9>"$SECRET/token.lock"
+  flock 9
+  local now exp=0
+  now="$(date +%s)"
+  [ -s "$TOKEN_EXP" ] && exp="$(cat "$TOKEN_EXP")"
+  if [ -s "$TOKEN" ] && [[ "$exp" =~ ^[0-9]+$ ]] && [ "$exp" -gt $((now + 600)) ]; then
+    exec 9>&-
+    return
+  fi
+  local out token expires
+  out="$(api "$(app_jwt)" -X POST --data "$TOKEN_REQUEST" \
+    "$API/app/installations/$(cat "$INSTALLATION")/access_tokens")" ||
+    die "could not mint an installation token: $out"
+  token="$(jq -r '.token // empty' <<<"$out")"
+  expires="$(jq -r '.expires_at // empty' <<<"$out")"
+  # Only characters that are safe in the credential helper and in GH_TOKEN. The
+  # format of installation tokens is GitHub's (ghs_..., and may change), so any
+  # base64, base64url or JWT character is allowed; on a mismatch, report the
+  # token's shape but never the token.
+  if [ -z "$token" ]; then
+    die "the answer has no token (keys: $(jq -r 'keys | join(",")' <<<"$out" 2>/dev/null))"
+  fi
+  [[ "$token" =~ ^[A-Za-z0-9_.+/=-]{20,4096}$ ]] ||
+    die "unexpected token: starts with '${token:0:4}', ${#token} characters, other than [A-Za-z0-9_]: '$(tr -d 'A-Za-z0-9_' <<<"$token" | tr -d '\n' | fold -w1 | sort -u | tr -d '\n' | od -An -c | tr -s ' ')'"
+  expires="$(date -d "$expires" +%s)" || die "unexpected expiry: $expires"
+  (
+    umask 077
+    printf '%s\n' "$token" >"$TOKEN.new"
+    printf '%s\n' "$expires" >"$TOKEN_EXP.new"
+  )
+  mv "$TOKEN.new" "$TOKEN"
+  mv "$TOKEN_EXP.new" "$TOKEN_EXP"
+  exec 9>&-
+}
+
+# git with hooks off and the installation token supplied by a credential helper
+# that reads the file at run time, so the token is never in a URL or on a
+# command line. Callers run need_token first.
+rgit() {
+  # shellcheck disable=SC2016 # expanded by git's shell, not here
+  git -C "$RELAY" \
+    -c core.hooksPath=/dev/null \
+    -c credential.helper= \
+    -c 'credential.helper=!f() { test "$1" = get || exit 0; echo username=x-access-token; printf "password=%s\n" "$(cat '"$TOKEN"')"; }; f' \
+    "$@"
+}
+
+ghc() {
+  need_token
+  mkdir -p "$GH_CONFIG_DIR"
+  GH_TOKEN="$(cat "$TOKEN")" gh "$@"
+}
+
+ensure_relay() {
+  if [ ! -d "$RELAY" ]; then
+    git init --quiet --bare "$RELAY"
+    git -C "$RELAY" config core.hooksPath /dev/null
+    git -C "$RELAY" config transfer.fsckObjects true
+    git -C "$RELAY" config fetch.fsckObjects true
+  fi
+}
+
+check_branch() {
+  [[ "$1" =~ $BRANCH_RE ]] || die "refused: '$1' is not a feature/* branch"
+  # git's own ref-name rules (no '..', no trailing '.lock', ...).
+  git check-ref-format "refs/heads/$1" || die "refused: '$1' is not a valid branch name"
+}
+
+check_number() {
+  [[ "$1" =~ $NUMBER_RE ]] || die "refused: '$1' is not an issue or PR number"
+}
+
+# Read-only flags for `gh issue|pr list|view`, passed on as --flag=value so a
+# value can never be read as another flag.
+read_flags() {
+  local -n out=$1
+  shift
+  local allowed=" $1 "
+  shift
+  while [ $# -gt 0 ]; do
+    local flag="${1%%=*}" value
+    [[ "$allowed" == *" $flag "* ]] || die "refused flag: $flag"
+    case "$flag" in
+      --comments)
+        out+=(--comments)
+        shift
+        continue
+        ;;
+    esac
+    if [[ "$1" == *=* ]]; then
+      value="${1#*=}"
+      shift
+    else
+      [ $# -ge 2 ] || die "$flag needs a value"
+      value="$2"
+      shift 2
+    fi
+    case "$flag" in
+      --state) [[ "$value" =~ ^(open|closed|merged|all)$ ]] || die "bad --state" ;;
+      --limit) [[ "$value" =~ $NUMBER_RE ]] || die "bad --limit" ;;
+      --json) [[ "$value" =~ ^[A-Za-z]+(,[A-Za-z]+)*$ ]] || die "bad --json" ;;
+    esac
+    out+=("$flag=$value")
+  done
+}
+
+# stdin: the App's client ID (or App ID) on the first line, then its private
+# key (PEM). Stores both, finds the App's installation on $REPO, checks that a
+# token minted from it can read the repository, and writes the bot's git
+# identity.
+cmd_login() {
+  local id
+  IFS= read -r id || true
+  [[ "$id" =~ ^(Iv[0-9A-Za-z.]{1,64}|[1-9][0-9]{0,9})$ ]] || die "expected the App's client ID (Iv...) or App ID on the first line"
+  install -d -m 0700 "$SECRET"
+  rm -f "$TOKEN" "$TOKEN_EXP" "$INSTALLATION"
+  (
+    umask 077
+    printf '%s\n' "$id" >"$APP_ID.new"
+    head -c 16384 >"$APP_KEY.new"
+  )
+  openssl pkey -in "$APP_KEY.new" -noout 2>/dev/null || {
+    rm -f "$APP_ID.new" "$APP_KEY.new"
+    die "the private key is not a PEM key"
+  }
+  mv "$APP_ID.new" "$APP_ID"
+  mv "$APP_KEY.new" "$APP_KEY"
+
+  local jwt app slug inst bot_id
+  jwt="$(app_jwt)"
+  app="$(api "$jwt" "$API/app")" || die "GitHub refused the App's credentials: $app"
+  slug="$(jq -r '.slug // empty' <<<"$app")"
+  [[ "$slug" =~ ^[a-z0-9-]+$ ]] || die "unexpected App slug: $slug"
+  inst="$(api "$jwt" "$API/repos/$REPO/installation")" || die "the App '$slug' is not installed on $REPO"
+  inst="$(jq -r '.id // empty' <<<"$inst")"
+  [[ "$inst" =~ ^[1-9][0-9]*$ ]] || die "unexpected installation id: $inst"
+  (
+    umask 077
+    printf '%s\n' "$inst" >"$INSTALLATION"
+  )
+
+  need_token
+  ensure_relay
+  rgit ls-remote --heads "$URL" main >/dev/null || die "a token of '$slug' cannot read $REPO"
+
+  # The bot's user ID makes GitHub link its commits to '<slug>[bot]'.
+  bot_id="$(api "$(cat "$TOKEN")" "$API/users/$slug%5Bbot%5D" | jq -r '.id // empty')" || true
+  [[ "$bot_id" =~ ^[1-9][0-9]*$ ]] || die "could not read the user ID of $slug[bot]"
+  printf '[user]\n\tname = %s[bot]\n\temail = %s+%s[bot]@users.noreply.github.com\n' \
+    "$slug" "$bot_id" "$slug" >"$IDENTITY.new"
+  chmod 0644 "$IDENTITY.new"
+  mv "$IDENTITY.new" "$IDENTITY"
+  echo "gh-agent: App '$slug' saved; its tokens can read $REPO; commits are by $slug[bot]"
+}
+
+cmd_fetch() {
+  need_token
+  ensure_relay
+  rgit fetch --quiet --prune --no-tags "$URL" '+refs/heads/*:refs/heads/*'
+}
+
+cmd_push() {
+  [ $# -eq 1 ] || die "usage: push <branch>  (bundle on stdin)"
+  local b="$1"
+  check_branch "$b"
+  need_token
+  ensure_relay
+  install -d -m 0700 "$STATE/tmp"
+  PUSH_TMP="$(mktemp "$STATE/tmp/push.XXXXXX")"
+  trap 'rm -f "$PUSH_TMP"' EXIT
+  local tmp="$PUSH_TMP"
+  cat >"$tmp"
+  rgit bundle verify --quiet "$tmp" >/dev/null 2>&1 || die "the bundle does not apply to the relay; run 'gh-agent fetch' and retry"
+  # Only this one ref is taken from the bundle, into a staging ref.
+  rgit fetch --quiet --no-tags "$tmp" "+refs/heads/$b:refs/incoming/$b"
+  # Explicit refspec: no tags, no other branches. No '+': GitHub refuses
+  # anything that is not a fast-forward.
+  rgit push --no-follow-tags "$URL" "refs/incoming/$b:refs/heads/$b"
+  rgit update-ref "refs/heads/$b" "refs/incoming/$b"
+  rgit update-ref -d "refs/incoming/$b"
+}
+
+cmd_issue() {
+  local sub="${1:-}" args=()
+  shift || true
+  case "$sub" in
+    view)
+      [ $# -ge 1 ] || die "usage: issue view <number> [--comments] [--json f,..] [--jq expr]"
+      check_number "$1"
+      args=(issue view "$1")
+      shift
+      read_flags args "--comments --json --jq" "$@"
+      ;;
+    list)
+      args=(issue list)
+      read_flags args "--state --limit --label --search --json --jq" "$@"
+      ;;
+    *) die "usage: issue view|list ..." ;;
+  esac
+  ghc "${args[@]}" --repo "$REPO"
+}
+
+cmd_pr() {
+  local sub="${1:-}" args=()
+  shift || true
+  case "$sub" in
+    view)
+      [ $# -ge 1 ] || die "usage: pr view <number> [--comments] [--json f,..] [--jq expr]"
+      check_number "$1"
+      args=(pr view "$1")
+      shift
+      read_flags args "--comments --json --jq" "$@"
+      ;;
+    list)
+      args=(pr list)
+      read_flags args "--state --limit --label --search --json --jq" "$@"
+      ;;
+    checks)
+      # `gh pr checks` reads check runs through GraphQL, which a fine-grained
+      # PAT cannot read. CI here is all GitHub Actions, so list the workflow
+      # runs of the PR's head commit instead (Actions: Read-only).
+      [ $# -eq 1 ] || die "usage: pr checks <number>"
+      check_number "$1"
+      local sha
+      sha="$(ghc pr view "$1" --repo "$REPO" --json headRefOid --jq .headRefOid)"
+      [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || die "could not read the head commit of PR #$1"
+      echo "head $sha"
+      ghc api "repos/$REPO/actions/runs?head_sha=$sha&per_page=100" \
+        --jq '.workflow_runs[] | [.name, .status, (.conclusion // "-"), .html_url] | @tsv'
+      return
+      ;;
+    create)
+      local head="" title="" draft=()
+      while [ $# -gt 0 ]; do
+        case "$1" in
+          --head) head="${2:-}" && shift 2 || die "--head needs a value" ;;
+          --head=*) head="${1#*=}" && shift ;;
+          --title) title="${2:-}" && shift 2 || die "--title needs a value" ;;
+          --title=*) title="${1#*=}" && shift ;;
+          --draft) draft=(--draft) && shift ;;
+          *) die "refused flag: $1" ;;
+        esac
+      done
+      check_branch "$head"
+      [ -n "$title" ] && [ "${#title}" -le 256 ] && [[ "$title" != *$'\n'* ]] || die "need a one-line --title of at most 256 characters"
+      # The body comes on stdin. The base is always main.
+      args=(pr create --base=main "--head=$head" "--title=$title" --body-file=- "${draft[@]}")
+      ;;
+    *) die "usage: pr view|list|checks|create ..." ;;
+  esac
+  ghc "${args[@]}" --repo "$REPO"
+}
+
+cmd="${1:-}"
+shift || true
+case "$cmd" in
+  login) cmd_login "$@" ;;
+  fetch) cmd_fetch "$@" ;;
+  push) cmd_push "$@" ;;
+  issue) cmd_issue "$@" ;;
+  pr) cmd_pr "$@" ;;
+  *) die "unknown command '$cmd'" ;;
+esac

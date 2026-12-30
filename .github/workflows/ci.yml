@@ -1,0 +1,62 @@
+# プルリクエストで、型検査・lint・整形・テスト・ビルドを実行し、マージの前に壊れていないことを確かめる。
+# main へのマージはそのまま本番への公開になる(deploy.yml)。
+name: ci
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# 同じプルリクエストに続けて push したときは、古い実行を取り消す。
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      # pnpm の版は package.json の packageManager から読む。setup-node の cache: pnpm より前に入れる。
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Typecheck
+        run: pnpm run typecheck
+
+      # pnpm run lint は --fix 付きなので、CI では直さずに検査だけをする。
+      - name: Lint
+        run: pnpm exec eslint .
+
+      - name: Format
+        run: pnpm run format:check
+
+      - name: Test (app)
+        run: pnpm test
+
+      # ADR の lint・フックのテストと、Node の版が .node-version と Dockerfile で揃っているかの検査。
+      - name: Test (tools)
+        run: pnpm run test:tools
+
+      - name: Build
+        run: pnpm run build
+
+      # 上限は deploy.yml の検査と揃える。
+      - name: Check asset size limit (25 MiB per file)
+        run: |
+          large=$(find dist -type f -size +25M)
+          if [ -n "$large" ]; then
+            echo "::error::Files exceed Cloudflare's 25 MiB per-file limit:"
+            ls -lh $large
+            exit 1
+          fi

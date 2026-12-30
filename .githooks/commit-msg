@@ -1,0 +1,5 @@
+#!/bin/sh
+# ADR の lint を index に対して実行する。
+# フックは package.json の prepare が core.hooksPath を設定して有効にする。
+# $1 はコミットメッセージのファイル(ADR-Edit-Allowed トレーラーの判定に使う)。
+exec node tools/adr/adrLint.ts --staged --msg-file "$1"

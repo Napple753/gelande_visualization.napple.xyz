@@ -1,0 +1,34 @@
+# gelande-visualization.napple.xyz
+
+スキー・スノーボードの GPX を、立体の雪山に重ねて表示する Web ページ(準備中)。
+
+- 公開先: <https://gelande-visualization.napple.xyz>
+- 構成: Vue 3 + Vite + TypeScript の静的サイト。Cloudflare Workers の静的アセットとして配信する。
+
+## 開発
+
+開発は開発コンテナの中で行う。VS Code でこのフォルダを開き、「Reopen in Container」を選ぶ。初回の準備(GitHub App など)は [.devcontainer/README.md](.devcontainer/README.md) を参照。
+
+リポジトリは `<外側のフォルダ>/main` に clone する。コンテナは git worktree のために**親フォルダもマウントする**ので、親フォルダにはこのプロジェクトのものだけを置く。
+
+| コマンド                           | 内容                                     |
+| ---------------------------------- | ---------------------------------------- |
+| `pnpm dev`                         | 開発サーバー(<http://localhost:5174>)    |
+| `pnpm build`                       | `dist/` にビルドする                     |
+| `pnpm typecheck` / `pnpm lint`     | 型検査 / lint(自動修正つき)              |
+| `pnpm test` / `pnpm test:tools`    | アプリのテスト / `tools/` のテスト       |
+| `pnpm adr:lint` / `pnpm adr:index` | ADR の検査 / 有効な ADR の一覧の表示     |
+| `scripts/cleanup-merged.sh`        | マージ済みのブランチと worktree の後始末 |
+
+## リリース
+
+`feature/*` ブランチから main へのプルリクエストを出し、CI が通ったらマージする。main へのマージで [deploy.yml](.github/workflows/deploy.yml) が動き、本番に公開される。
+
+GitHub の Settings → Secrets and variables → Actions に、次の secrets が要る。
+
+- `CLOUDFLARE_API_TOKEN`: Workers と、ゾーン `napple.xyz` の Workers Routes・DNS を編集できるトークン
+- `CLOUDFLARE_ACCOUNT_ID`
+
+## 設計の記録
+
+技術選定や方針の決定は [docs/adr/](docs/adr/) に ADR として残す。運用は [CLAUDE.md](CLAUDE.md) を参照。

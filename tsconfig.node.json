@@ -1,0 +1,17 @@
+{
+  "compilerOptions": {
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "target": "es2025",
+    "lib": ["es2025"],
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "strict": true,
+    "skipLibCheck": true,
+    "isolatedModules": true,
+    // tools/ は Node で直接実行するので、型を消すだけで動く構文に限る。
+    "erasableSyntaxOnly": true,
+    "types": ["node"]
+  },
+  "include": ["vite.config.ts", "eslint.config.ts", "tools/**/*.ts"]
+}

@@ -1,0 +1,17 @@
+// Cloudflare Workers への配信設定。
+// ビルドした dist/ を静的アセットとして配信する。Worker のコードは無い。
+// デプロイは .github/workflows/deploy.yml が main への push で行う。
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "gelande-visualization",
+  "compatibility_date": "2026-11-01",
+  // 配信は Custom Domain のみ。デプロイ時に DNS レコードと証明書が用意される。
+  "routes": [{ "pattern": "gelande-visualization.napple.xyz", "custom_domain": true }],
+  // workers.dev では公開しない。書かないと wrangler は workers.dev を有効にする。
+  "workers_dev": false,
+  // バージョンごとのプレビュー URL は使わない
+  "preview_urls": false,
+  "assets": {
+    "directory": "./dist",
+  },
+}

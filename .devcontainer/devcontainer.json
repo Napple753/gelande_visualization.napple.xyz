@@ -1,0 +1,93 @@
+{
+  "name": "gelande_visualization.napple.xyz Sandbox",
+  "build": {
+    "dockerfile": "Dockerfile",
+    "args": {
+      "TZ": "${localEnv:TZ:Asia/Tokyo}",
+      "CLAUDE_CODE_VERSION": "latest",
+      "GIT_DELTA_VERSION": "0.18.2",
+      "ZSH_IN_DOCKER_VERSION": "1.2.0"
+    }
+  },
+  "runArgs": ["--cap-add=NET_ADMIN", "--cap-add=NET_RAW"],
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "anthropic.claude-code",
+        "Vue.volar",
+        "dbaeumer.vscode-eslint",
+        "esbenp.prettier-vscode",
+        "eamodio.gitlens"
+      ],
+      "settings": {
+        "editor.formatOnSave": true,
+        "editor.defaultFormatter": "esbenp.prettier-vscode",
+        "editor.codeActionsOnSave": {
+          "source.fixAll.eslint": "explicit"
+        },
+        "terminal.integrated.defaultProfile.linux": "zsh",
+        "terminal.integrated.profiles.linux": {
+          "bash": {
+            "path": "bash",
+            "icon": "terminal-bash"
+          },
+          "zsh": {
+            "path": "zsh"
+          }
+        }
+      }
+    }
+  },
+  "remoteUser": "node",
+  "mounts": [
+    "source=claude-code-bashhistory-${devcontainerId},target=/commandhistory,type=volume",
+    "source=claude-code-config-${devcontainerId},target=/home/node/.claude,type=volume",
+    // Share the host's personal Claude Code config (~/.claude: CLAUDE.md,
+    // settings.json, ...) with the container, read-only, so nothing in the
+    // container can rewrite the instructions the host's Claude Code reads.
+    // Mounted beside the config dir, not over it: Claude Code writes its login,
+    // transcripts and session state to /home/node/.claude (the volume above).
+    // link-host-claude.sh (postStartCommand) links the instruction files from
+    // here into the config dir. On macOS the host's credentials are in the
+    // Keychain, not in ~/.claude.
+    "source=${localEnv:HOME}/.claude,target=/home/node/.claude-host,type=bind,readonly",
+    // gh-agent's state: the GitHub App's key and tokens (readable only by the
+    // ghagent user), the bot's git identity and the relay repository. Kept
+    // across rebuilds. See README.md.
+    "source=gh-agent-${devcontainerId},target=/var/lib/gh-agent,type=volume"
+  ],
+  // Do not forward the host's SSH agent: with it, anything in the container
+  // could push to any repository as the host's user. GitHub goes through
+  // gh-agent instead. VS Code's git credential helper is turned off on the host
+  // (dev.containers.gitCredentialHelperConfigLocation, README.md).
+  "remoteEnv": {
+    "SSH_AUTH_SOCK": ""
+  },
+  "containerEnv": {
+    "NODE_OPTIONS": "--max-old-space-size=4096",
+    "CLAUDE_CONFIG_DIR": "/home/node/.claude",
+    "POWERLEVEL9K_DISABLE_GITSTATUS": "true",
+    // Put the pnpm store on the same bind mount as the worktrees (their parent
+    // directory), so every worktree's node_modules hard-links into one store
+    // and the store survives container rebuilds. The default store
+    // (~/.local/share/pnpm/store) is on the container's overlay filesystem,
+    // where hard links to the workspace are impossible and pnpm falls back to
+    // copying. pnpm reads only `pnpm_config_*` env vars, not `npm_config_*`.
+    "pnpm_config_store_dir": "${localWorkspaceFolder}/../.pnpm-store",
+    // Keep pnpm's cache (registry metadata etc.) next to the store as well.
+    // The default (~/.cache/pnpm) is inside the container and is lost on every
+    // rebuild. pnpm records lockfiles it has verified against supply-chain
+    // policies there, so a shared cache lets new worktrees skip that ~17s check.
+    "pnpm_config_cache_dir": "${localWorkspaceFolder}/../.pnpm-cache"
+  },
+  // Mount the parent at the same absolute path so git worktrees' absolute
+  // `gitdir:` links (to ../main/.git) resolve inside the container too.
+  "workspaceMount": "source=${localWorkspaceFolder}/..,target=${localWorkspaceFolder}/..,type=bind,consistency=delegated",
+  "workspaceFolder": "${localWorkspaceFolder}",
+  // 5174, not Vite's default 5173: other projects' dev servers on the same
+  // host use 5173. Keep in sync with server.port in vite.config.ts.
+  "forwardPorts": [5174],
+  "postCreateCommand": "pnpm install",
+  "postStartCommand": "sudo /usr/local/bin/init-firewall.sh && bash .devcontainer/link-host-claude.sh",
+  "waitFor": "postStartCommand"
+}

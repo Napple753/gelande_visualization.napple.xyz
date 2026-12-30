@@ -1,0 +1,180 @@
+#!/bin/bash
+# gh-agent: GitHub for Claude Code in the dev container, as a GitHub App, without
+# giving it the App's key or tokens. Runs as `node`. The parts that need them run in
+# /usr/local/libexec/gh-agent/core as the user `ghagent` through sudo; this
+# script does only what `node` may do itself (making the bundle to push,
+# fetching from the relay). See .devcontainer/README.md.
+#
+#   gh-agent login                     a person stores the GitHub App's ID and private key
+#   gh-agent fetch                     update origin/* (GitHub -> relay -> here)
+#   gh-agent push <feature/...>        push a feature branch (no force, no tags)
+#   gh-agent pr create --head <feature/...> --title <t> [--draft]  (body on stdin)
+#   gh-agent issue view <n> | issue list [...]
+#   gh-agent pr view <n> | pr list [...] | pr checks <n>
+#   gh-agent doctor                    check that the host's GitHub login is not forwarded
+set -euo pipefail
+
+readonly CORE=/usr/local/libexec/gh-agent/core
+readonly RELAY=/var/lib/gh-agent/relay.git
+readonly IDENTITY=/var/lib/gh-agent/identity.gitconfig
+
+core() {
+  sudo -n -u ghagent "$CORE" "$@"
+}
+
+usage() {
+  sed -n '8,14p' "$0" | sed 's/^# \{0,1\}//'
+  exit 2
+}
+
+in_repo() {
+  git rev-parse --git-dir >/dev/null 2>&1 || {
+    echo "gh-agent: run this inside a worktree of gelande_visualization.napple.xyz" >&2
+    exit 2
+  }
+}
+
+cmd_login() {
+  [ -t 0 ] || {
+    echo "gh-agent login: run it yourself in a terminal (the key is read without echo)" >&2
+    exit 2
+  }
+  local id line key=""
+  read -rp "GitHub App's client ID (Iv...) or App ID: " id
+  id="${id//[[:space:]]/}"
+  echo "Paste the App's private key (.pem), from -----BEGIN to -----END (not shown)."
+  echo "If it does not go on after the paste, press Enter (or Ctrl-D)."
+  # Reads up to the END line. A paste may lack the last newline or carry '\r' or
+  # trailing spaces; Ctrl-D ends the input too, keeping a last unterminated line.
+  while IFS= read -rs line || [ -n "$line" ]; do
+    line="${line%"${line##*[![:space:]]}"}" # trailing spaces and '\r'
+    key+="$line"$'\n'
+    [[ "$line" =~ ^-----END\ [A-Z\ ]*KEY-----$ ]] && break
+    line=""
+  done
+  echo
+  echo "Checking with GitHub..."
+  printf '%s\n%s' "$id" "$key" | core login
+}
+
+cmd_fetch() {
+  core fetch
+  if git rev-parse --git-dir >/dev/null 2>&1; then
+    # origin points at the relay through url.<relay>.insteadOf (/etc/gitconfig).
+    git fetch --quiet --prune origin
+  fi
+}
+
+cmd_push() {
+  [ $# -eq 1 ] || usage
+  local b="$1"
+  in_repo
+  git rev-parse --verify --quiet "refs/heads/$b" >/dev/null || {
+    echo "gh-agent: no local branch '$b'" >&2
+    exit 2
+  }
+  # The branch rule itself is enforced in core; checking here only saves a fetch.
+  [[ "$b" == feature/* ]] || {
+    echo "gh-agent: refused: only feature/* branches can be pushed" >&2
+    exit 2
+  }
+  cmd_fetch
+  # Send only what GitHub does not have yet. If it has every commit (a new
+  # branch at an existing commit), send the tip commit alone.
+  local base=(--not --remotes=origin)
+  if [ -z "$(git rev-list -n 1 "refs/heads/$b" --not --remotes=origin)" ]; then
+    base=(--not "refs/heads/$b^")
+  fi
+  git bundle create --quiet - "refs/heads/$b" "${base[@]}" | core push "$b"
+  git fetch --quiet origin "+refs/heads/$b:refs/remotes/origin/$b"
+  echo "gh-agent: pushed $b"
+}
+
+# Whether anything in the container can still reach the host's GitHub login.
+# VS Code's server runs as node, so whatever it brokers, node can use directly:
+# the checks try the sockets and the helper themselves instead of looking at
+# environment variables or git config. Passwords are never printed.
+# NG: plain git uses the host's login (fix the host settings, README.md).
+# WARN: reachable only by calling VS Code's helper or socket directly, a known
+# limitation (docs/adr/20261230123557).
+cmd_doctor() {
+  local bad=0 s js out
+  local socks=()
+  [ -n "${SSH_AUTH_SOCK:-}" ] && socks+=("$SSH_AUTH_SOCK")
+  for s in /tmp/vscode-ssh-auth-*.sock /tmp/ssh-*/agent.*; do
+    [ -S "$s" ] && [ "$s" != "${SSH_AUTH_SOCK:-}" ] && socks+=("$s")
+  done
+  if [ ${#socks[@]} -eq 0 ]; then
+    echo "ok  no SSH agent socket"
+  fi
+  for s in "${socks[@]}"; do
+    local rc=0
+    SSH_AUTH_SOCK="$s" timeout 5 ssh-add -l >/dev/null 2>&1 || rc=$?
+    case "$rc" in
+      0)
+        if [ "$s" = "${SSH_AUTH_SOCK:-}" ]; then
+          echo "NG  SSH_AUTH_SOCK points at an agent with keys: plain git uses the host's SSH keys"
+          bad=1
+        else
+          echo "WARN SSH agent at $s holds keys: the host's keys are usable from the container"
+        fi
+        ;;
+      1) echo "ok  SSH agent at $s holds no keys (keys added on the host would become usable)" ;;
+      *) echo "ok  SSH agent socket $s does not answer" ;;
+    esac
+  done
+  out="$(printf 'protocol=https\nhost=github.com\n\n' | GIT_TERMINAL_PROMPT=0 GIT_ASKPASS=/bin/false SSH_ASKPASS=/bin/false timeout 15 git credential fill 2>/dev/null || true)"
+  if [[ "$out" == *password=* ]]; then
+    echo "NG  'git credential fill' returns a password for github.com: the host's login is forwarded"
+    bad=1
+  else
+    echo "ok  'git credential fill' returns no password for github.com"
+  fi
+  for js in /tmp/vscode-remote-containers-[0-9a-f]*.js; do
+    [ -f "$js" ] || continue
+    out="$(printf 'protocol=https\nhost=github.com\n\n' | timeout 15 node "$js" git-credential-helper get 2>/dev/null || true)"
+    if [[ "$out" == *password=* ]]; then
+      echo "WARN VS Code's helper ($js) returns a password for github.com when called directly (known limitation)"
+    else
+      echo "ok  VS Code's helper ($js) returns no password when called directly"
+    fi
+  done
+  [ "$bad" -eq 0 ] || echo "    fix the host's VS Code settings: .devcontainer/README.md"
+  if [ -d "$RELAY" ]; then
+    echo "ok  relay exists"
+  else
+    echo "NG  no relay yet: a person runs 'gh-agent login'"
+    bad=1
+  fi
+  if [ -r /var/lib/gh-agent/secret/app-key.pem ] || [ -r /var/lib/gh-agent/secret/token ]; then
+    echo "NG  node can read the App's key or token"
+    bad=1
+  else
+    echo "ok  node cannot read the App's key or token"
+  fi
+  if [ -r "$IDENTITY" ]; then
+    echo "ok  commits by Claude Code are by $(git config -f "$IDENTITY" user.name)"
+  else
+    echo "NG  no bot identity yet: a person runs 'gh-agent login'"
+    bad=1
+  fi
+  return "$bad"
+}
+
+cmd="${1:-}"
+shift || true
+case "$cmd" in
+  login) cmd_login "$@" ;;
+  fetch) cmd_fetch "$@" ;;
+  push) cmd_push "$@" ;;
+  doctor) cmd_doctor "$@" ;;
+  issue | pr)
+    # pr create reads its body from stdin, which sudo passes on.
+    core "$cmd" "$@"
+    ;;
+  help | -h | --help | "") usage ;;
+  *)
+    echo "gh-agent: unknown command '$cmd'" >&2
+    usage
+    ;;
+esac

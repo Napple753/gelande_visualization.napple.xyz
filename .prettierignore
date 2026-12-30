@@ -1,0 +1,4 @@
+node_modules/
+dist/
+# pnpm が書く lockfile。整形すると次の install で書き戻される。
+pnpm-lock.yaml

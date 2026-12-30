@@ -1,0 +1,9 @@
+# ホスト(macOS)と開発コンテナ(Linux)が同じ node_modules を使うので、両方のネイティブの依存を入れる。
+supportedArchitectures:
+  os: [darwin, linux]
+  cpu: [arm64, x64]
+  libc: [glibc]
+allowBuilds:
+  esbuild: false
+  sharp: false
+  workerd: false

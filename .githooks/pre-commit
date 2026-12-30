@@ -1,0 +1,3 @@
+#!/bin/sh
+# コミットするファイルを prettier で整形する(lint-staged。設定は package.json)。
+exec npx --no-install lint-staged

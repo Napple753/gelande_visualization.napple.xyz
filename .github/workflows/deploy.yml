@@ -1,0 +1,60 @@
+# main への push(プルリクエストのマージ)でビルドし、Cloudflare Workers の静的アセットとして本番に公開する。
+# 配信先の設定は wrangler.jsonc。
+# 必要な secrets: CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID
+name: deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# 連続で push されたときは古いデプロイを取り消し、最後のコミットだけを配信する。
+concurrency:
+  group: deploy
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    # 手動実行で main 以外のブランチを選んでも、本番には出さない。
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: https://gelande-visualization.napple.xyz
+    steps:
+      - uses: actions/checkout@v7
+
+      # pnpm の版は package.json の packageManager から読む。setup-node の cache: pnpm より前に入れる。
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build
+        run: pnpm run build
+
+      # 上限を超えるファイルがあると wrangler のアップロードが途中で失敗するため、先に分かりやすく止める。
+      - name: Check asset size limit (25 MiB per file)
+        run: |
+          large=$(find dist -type f -size +25M)
+          if [ -n "$large" ]; then
+            echo "::error::Files exceed Cloudflare's 25 MiB per-file limit:"
+            ls -lh $large
+            exit 1
+          fi
+
+      # wrangler は devDependencies に入れた版を使う(wranglerVersion を指定すると入れ直しが起きうる)。
+      - name: Deploy to Cloudflare Workers
+        uses: cloudflare/wrangler-action@v4
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: deploy

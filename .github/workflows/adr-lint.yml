@@ -1,0 +1,35 @@
+# ADR のガードレール。commit-msg フックと同じ lint を、push / PR に含まれる各コミットに対して実行する
+# (--no-verify やフック未導入の環境の取りこぼし対策)。
+name: adr-lint
+
+on:
+  pull_request:
+    paths: ['docs/adr/**', 'tools/adr/**']
+  push:
+    branches: [main]
+    paths: ['docs/adr/**', 'tools/adr/**']
+
+permissions:
+  contents: read
+
+jobs:
+  adr-lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+      # lint は Node の組み込みモジュールだけで動くので、依存は入れない。
+      - name: lint
+        env:
+          BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || github.event.before }}
+        run: |
+          # 最初の push では比較元のコミットが無い(全桁 0)ので、全体の検査だけをする。
+          if git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+            node tools/adr/adrLint.ts --range "$BASE"
+          else
+            node tools/adr/adrLint.ts
+          fi
