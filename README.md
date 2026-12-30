@@ -41,7 +41,7 @@ GitHub の Settings → Secrets and variables → Actions に、次の secrets �
 
 ## HTML での保存
 
-「このページをHTMLで保存」は、軌跡・地形・コースを 1 つの HTML に入れ、通信なしで開けるようにする。ひな形は [vite.savedPage.ts](vite.savedPage.ts) が [src/saved/main.ts](src/saved/main.ts) から作り(`dist/saved.html`)、保存するときにアプリがデータを差し込む。大きさを抑えるため、日本語の書体は入れない。
+「このページをHTMLで保存」は、軌跡・地形・コース・道路を 1 つの HTML に入れ、通信なしで開けるようにする。保存したページは閲覧専用で、GPX のダウンロードだけができる。ひな形は [vite.savedPage.ts](vite.savedPage.ts) が [src/saved/main.ts](src/saved/main.ts) から作り(`dist/saved.html`)、保存するときにアプリがデータを差し込む。大きさを抑えるため、日本語の書体は入れない。
 
 ## 設計の記録
 

@@ -4,7 +4,7 @@ Date: 2026-12-30
 
 ## Status
 
-Accepted
+Superseded by [ADR 20261230161704](20261230161704-saved-html-is-view-only-built-from-prebuilt-single-file.md)
 
 ## Context
 
