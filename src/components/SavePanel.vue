@@ -17,7 +17,7 @@
     try {
       const { fileName, html, missing } = await exportHtml();
       download(fileName, 'text/html', html);
-      message.value = `ページを保存しました。${missing ? '一部の地形は、開いたときに読み込みます。' : ''}`;
+      message.value = `ページを保存しました。${missing ? '一部の地形は取得できず、入っていません。開いたときに取得し直します。' : ''}`;
     } catch (e) {
       console.warn(e);
       message.value = 'ページを保存できませんでした。通信状態を確認してください。';
