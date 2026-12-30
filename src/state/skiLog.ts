@@ -31,7 +31,7 @@ import {
   unpackTerrain,
 } from '@/saved/format.ts';
 import { loadTemplate } from '@/saved/template.ts';
-import { fillElevation, loadTerrain, type Terrain } from '@/terrain/terrain.ts';
+import { fillElevation, loadTerrain, type Terrain, terrainArea } from '@/terrain/terrain.ts';
 import { messageOf, NoTrackError } from './messages.ts';
 
 /** 全体表示の key。日ごとの表示では日付(YYYY-MM-DD)。 */
@@ -41,6 +41,8 @@ interface Day {
   points: TrackPoint[];
   stops: TimeRange[];
   log: DayLog;
+  /** 停止の指定で、スキー場にいた時間が短くなった。log の原点と地形には、外れた点の影響が残っている。 */
+  narrowed?: boolean;
 }
 
 type Origins = Record<string, { lat0: number; lon0: number }>;
@@ -208,7 +210,11 @@ export function createSkiLog() {
       // 原点を変えないことで、読み込み済みの地形をそのまま使う。
       const result = analyse(day.points, next, day.log);
       if (!result.groups.length) return false;
-      days.value = new Map(days.value).set(date, { ...day, stops: next, log: result });
+      const narrowed =
+        day.narrowed ||
+        result.points[0].t > day.log.points[0].t ||
+        result.points.at(-1)!.t < day.log.points.at(-1)!.t;
+      days.value = new Map(days.value).set(date, { ...day, stops: next, log: result, narrowed });
       setStops(date, next);
       return true;
     } catch {
@@ -245,39 +251,47 @@ export function createSkiLog() {
    * missing は、読み込めずに入れられなかった地形の数。
    */
   async function exportHtml() {
-    const all = days.value;
-    const keys = [...(all.size > 1 ? [ALL] : []), ...all.keys()];
+    // スキー場から外れた点の位置(宿など)が原点や地形の範囲から分からないように、作り直して入れる。
+    const all = new Map(
+      [...days.value].map(([date, d]) => [
+        date,
+        d.narrowed ? { ...d, log: analyse(d.points, d.stops) } : d,
+      ])
+    );
+    const narrowed = [...all.values()].some((d) => d.narrowed);
+    const logs = new Map<string, Log>([...all].map(([date, d]) => [date, d.log]));
+    if (all.size > 1)
+      logs.set(ALL, combineDays([...all].map(([date, d]) => ({ date, log: d.log }))));
+    const data = courses.value ?? (await loadCourses().catch(() => null));
     const loaded = await Promise.all(
-      keys.map(async (k) => [k, await terrainOf(k).catch(() => null)] as const)
+      [...logs].map(async ([k, l]) => {
+        const fresh = k === ALL ? narrowed : all.get(k)!.narrowed;
+        return [k, await (fresh ? loadTerrain(l) : terrainOf(k)).catch(() => null)] as const;
+      })
     );
     const found = loaded.flatMap(([k, t]) => (t ? [[k, t] as const] : []));
-    const boxes = found.map(([k, t]) => {
-      const l = logOf(k);
-      return {
-        south: toLat(l, t.y0),
-        north: toLat(l, t.y1),
-        west: toLon(l, t.x0),
-        east: toLon(l, t.x1),
-      };
+    const boxes = [...logs.values()].map((l) => {
+      const { x0, x1, y0, y1 } = terrainArea(l);
+      return { south: toLat(l, y0), north: toLat(l, y1), west: toLon(l, x0), east: toLon(l, x1) };
     });
-    const data: SavedData = {
+    const saved: SavedData = {
       version: 1,
       key: key.value,
       tripName: getName(`${ALL}:${[...all.keys()].join('_')}`),
       days: {},
       points: [],
       terrains: Object.fromEntries(found.map(([k, t]) => [k, packTerrain(t)])),
-      courses: courses.value && subsetCourses(courses.value, boxes),
+      courses: data && subsetCourses(data, boxes),
     };
     for (const [date, d] of all) {
       const { points, lat0, lon0 } = d.log;
       const [first, last] = [points[0].t, points[points.length - 1].t];
-      data.days[date] = { name: getName(date), stops: d.stops, origin: { lat0, lon0 } };
-      data.points.push(...packPoints(d.points.filter((p) => p.t >= first && p.t <= last)));
+      saved.days[date] = { name: getName(date), stops: d.stops, origin: { lat0, lon0 } };
+      saved.points.push(...packPoints(d.points.filter((p) => p.t >= first && p.t <= last)));
     }
     return {
       fileName: `ski-${fileRange([...all.keys()])}.html`,
-      html: embed(await loadTemplate(), data),
+      html: embed(await loadTemplate(), saved),
       missing: loaded.length - found.length,
     };
   }

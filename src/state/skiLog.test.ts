@@ -1,0 +1,53 @@
+import { afterEach, expect, test, vi } from 'vitest';
+import { writeGpx } from '@/core/index.ts';
+import { Skier } from '@/core/simulate.ts';
+import type { SavedData } from '@/saved/format.ts';
+import { loadTerrain } from '@/terrain/terrain.ts';
+import { createSkiLog } from './skiLog.ts';
+
+vi.mock('@/saved/template.ts', () => ({
+  loadTemplate: async () => '<script type="application/json" id="saved">null</script>',
+}));
+vi.mock('@/terrain/terrain.ts', async (original) => {
+  const real = await original<typeof import('@/terrain/terrain.ts')>();
+  const loadTerrain = vi.fn(async (log: Parameters<typeof real.terrainArea>[0]) => ({
+    ...real.terrainArea(log),
+    nx: 1,
+    ny: 1,
+    h: Float32Array.of(1000),
+    lowest: 1000,
+    span: 1,
+  }));
+  return { ...real, loadTerrain };
+});
+afterEach(() => localStorage.clear());
+
+const read = (html: string) => JSON.parse(html.match(/id="saved">(.*)<\/script>/)![1]) as SavedData;
+
+test('停止の指定で宿がスキー場の外になったら、保存する原点と地形に宿の影響を残さない', async () => {
+  // 滑走の後に近くの宿で長く過ごし、その後の上り坂がリフトと見なされる。
+  const day = new Skier().wait(2).lift().run().wait(1).lift().run().goTo(1500, -1500, 950, 40);
+  day.wait(300);
+  const from = day.t - 60;
+  day.goTo(1500, -1000, 1020, 10);
+  const file = { name: 'a.gpx', text: async () => writeGpx([{ name: '', points: day.points }]) };
+
+  const store = createSkiLog();
+  await store.open([file as File], false);
+  const date = store.key.value;
+  await store.terrainOf(date);
+  const before = store.log.value!;
+  expect(before.summary.lifts).toBe(3);
+  expect(store.addStop(date, [from, day.t])).toBe(true);
+  expect(store.log.value!.summary.lifts).toBe(2);
+  const saved = read((await store.exportHtml()).html);
+
+  // 宿は、斜面の下(36.5, 138.5)から南と東へ 1500 m の所にある。
+  expect(before.lat0).toBeLessThan(36.49);
+  expect(saved.days[date].origin.lat0).toBeGreaterThan(36.499);
+  expect(saved.days[date].origin.lon0).toBeLessThan(138.502);
+  expect(Math.min(...saved.points.map((p) => p[1]))).toBeGreaterThan(36.499);
+  const { y0 } = saved.terrains[date];
+  expect(saved.days[date].origin.lat0 + y0 / 111320).toBeGreaterThan(36.49);
+  expect(loadTerrain).toHaveBeenCalledTimes(2);
+});

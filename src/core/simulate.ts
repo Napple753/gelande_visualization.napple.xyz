@@ -87,6 +87,10 @@ export class Skier {
   driveUphill() {
     return this.move(1500, -1500, 990, 40).move(2400, -1500, 1060, 25);
   }
+  /** 好きな場所へまっすぐ動く */
+  goTo(x: number, y: number, z: number, speed: number) {
+    return this.move(x, y, z, speed);
+  }
   /** 車で遠くへ移動する */
   drive() {
     return this.move(20000, -20000, 500, 50);
