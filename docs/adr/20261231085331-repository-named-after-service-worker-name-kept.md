@@ -4,7 +4,7 @@ Date: 2026-12-31
 
 ## Status
 
-Accepted
+Superseded by [ADR 20261231095403](20261231095403-repository-named-after-public-hostname.md), [ADR 20261231095404](20261231095404-worker-named-yukiato-old-worker-deleted.md)
 Supersedes: [ADR 20261231084200](20261231084200-served-only-on-yukiato-custom-domain.md)
 
 ## Context
