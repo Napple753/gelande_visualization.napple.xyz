@@ -44,8 +44,8 @@ test('ロゴと重ならなければ、上の端まで使う', () => {
 
 test('複数日の滑走の本数は、各日の合計にする', () => {
   const summary = {
-    total: 24210,
-    run: 0,
+    total: 41000,
+    run: 24210,
     drop: 2971,
     moving: 5400,
     riding: 0,

@@ -96,11 +96,11 @@ export function fitTracks(points: Place[], size: Size) {
   return { center, scale, area };
 }
 
-/** 載せる値。前の 3 つは、結果の画面で大きく見せているもの。 */
+/** 載せる値。距離は、リフトや徒歩を含まない滑走の分だけにする。 */
 export function resultValues({ kind, groups, summary: s }: Log) {
   const runs = kind === 'trip' ? groups.reduce((n, g) => n + g.runCount, 0) : groups.length;
   return [
-    { label: '移動距離', value: km(s.total), unit: 'km' },
+    { label: '滑走距離', value: km(s.run), unit: 'km' },
     { label: '最高速度', value: s.maxSpeed.toFixed(1), unit: 'km/h' },
     { label: 'リフト', value: String(s.lifts), unit: '本' },
     { label: '滑り降りた標高差', value: integer(s.drop), unit: 'm' },
