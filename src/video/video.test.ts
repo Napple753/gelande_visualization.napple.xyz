@@ -1,6 +1,8 @@
 import { expect, test } from 'vitest';
-import { between, followPath, overview, type Sample, smooth } from './cameraPath.ts';
+import { Kind, type Log } from '@/core/index.ts';
+import { between, followPath, overview, type Sample, smooth, travelShot } from './cameraPath.ts';
 import { DEFAULT_OPTIONS, isValid, sizeOf } from './options.ts';
+import { schedule } from './schedule.ts';
 
 const FPS = 30;
 
@@ -51,4 +53,36 @@ test('全体へは、近い方へ回って移る', () => {
   const shot = overview(zigzag);
   const mid = between({ ...shot, yaw: 3 }, { ...shot, yaw: -3 }, 0.5);
   expect(mid.yaw).toBeCloseTo(Math.PI);
+});
+
+test('前の日を終わりまで見せてから、次の日へ移る', () => {
+  // 1 日目は 0〜100 秒、2 日目は 101〜401 秒
+  const points = [Kind.run, Kind.dayBreak, Kind.run, Kind.dayBreak].map((k) => ({ k }));
+  const moments = schedule({ points } as unknown as Log, { play: [0, 100, 101, 401] }, 600, FPS);
+  expect(moments).toHaveLength(600);
+  const first = moments.findIndex((m) => m.travel !== null);
+  const last = moments.findLastIndex((m) => m.travel !== null);
+  expect(moments[first - 1]).toEqual({ position: 100, day: 0, travel: null });
+  expect(moments[last + 1]).toEqual({ position: 101, day: 1, travel: null });
+  // 移動の間は、再生を進めない。
+  for (const m of moments.slice(first, last + 1)) expect([100, 101]).toContain(m.position);
+  expect(moments.at(-1)!.position).toBe(401);
+});
+
+test('日数が多く短い動画でも、コマの数を守り、どの日も見せる', () => {
+  const points = Array.from({ length: 40 }, (_, i) => ({ k: i % 2 ? Kind.dayBreak : Kind.run }));
+  const play = points.map((_, i) => i * 10);
+  const moments = schedule({ points } as unknown as Log, { play }, 120, FPS);
+  expect(moments).toHaveLength(120);
+  const shown = new Set(moments.filter((m) => m.travel === null).map((m) => m.day));
+  expect(shown.size).toBe(20);
+});
+
+test('移動のカメラは、前の日の終わりから次の日の始まりへつながる', () => {
+  const a = { ...overview(zigzag), radius: 400 };
+  const b = { ...a, center: { x: 20000, y: 0, z: 1200 }, radius: 600 };
+  expect(travelShot(a, b, 0).center).toEqual(a.center);
+  expect(travelShot(a, b, 0).radius).toBeCloseTo(400);
+  expect(travelShot(a, b, 1).radius).toBeCloseTo(600);
+  expect(travelShot(a, b, 0.5).radius).toBeGreaterThan(10000);
 });

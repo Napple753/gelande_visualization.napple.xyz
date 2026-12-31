@@ -4,12 +4,14 @@ import type { CourseOverlay } from '@/courses/overlay.ts';
 import { clock, fullDate, integer, shortDate } from '@/lib/format.ts';
 import { buildTags, placeTags, type Tag } from '@/scene/labels.ts';
 import { PlanMap } from '@/scene/PlanMap.ts';
-import { createRenderer, EXAGGERATION, SnowScene } from '@/scene/SnowScene.ts';
+import { createRenderer, EXAGGERATION, type Shot, SnowScene } from '@/scene/SnowScene.ts';
 import { lineWidths } from '@/scene/style.ts';
+import { nightShade } from '@/scene/travel.ts';
 import type { DisplaySettings } from '@/state/display.ts';
 import { sampleGrid, type Terrain } from '@/terrain/terrain.ts';
-import { between, followPath, overview, type Sample } from './cameraPath.ts';
+import { between, followPath, overview, type Sample, travelShot } from './cameraPath.ts';
 import { endingOf, sizeOf, type VideoOptions } from './options.ts';
+import { schedule } from './schedule.ts';
 
 export const FPS = 30;
 /** 短い方の辺を、この長さ(px)の画面とみなして描く。大きさを変えても、文字や線の見え方が変わらない。 */
@@ -103,14 +105,31 @@ export async function createFilm(source: FilmSource, options: VideoOptions): Pro
   const ending = Math.round(endingOf(options.seconds) * FPS);
   /** 再生するコマの数。残りは、終わりに全体を見せる。 */
   const playing = length - ending;
-  const heads = Array.from({ length: playing }, (_, i) =>
-    headAt(log, timeline, (i / (playing - 1)) * timeline.playEnd)
-  );
-  const samples = heads.map((h) => sampleAt(terrain, h));
+  const moments = schedule(log, timeline, playing, FPS);
+  const heads = moments.map((m) => headAt(log, timeline, m.position));
+  const times = moments.map((m) => timeAt(log, timeline, m.position));
   // コマの間に通り過ぎた場所も全体に入れる。
   const whole = overview(log.points.map((p) => sampleAt(terrain, { ...p, index: 0 })));
-  const shots = options.flat ? [] : followPath(samples, FPS);
+  const shots = options.flat ? [] : cameraShots();
   const planZoom = fitPlan();
+
+  /** 日ごとに現在位置を追い、日の間は次の日の場所へ移る。 */
+  function cameraShots(): Shot[] {
+    const paths = Array.from({ length: moments[playing - 1].day + 1 }, (_, day) =>
+      followPath(
+        heads
+          .filter((_, i) => moments[i].day === day && moments[i].travel === null)
+          .map((h) => sampleAt(terrain, h)),
+        FPS
+      )
+    );
+    const used = paths.map(() => 0);
+    return moments.map(({ day, travel }) => {
+      if (travel === null) return paths[day][used[day]++];
+      const from = travel < 0.5 ? day : day - 1;
+      return travelShot(paths[from].at(-1)!, paths[from + 1][0], travel);
+    });
+  }
 
   /** 真上の図を、軌跡の全体が入るまで拡大する。 */
   function fitPlan() {
@@ -162,7 +181,7 @@ export async function createFilm(source: FilmSource, options: VideoOptions): Pro
         font,
       };
     });
-    const placed = placeTags(boxes, width);
+    const placed = placeTags(boxes);
     ctx.strokeStyle = color('on-map');
     ctx.lineWidth = 1.5;
     ctx.beginPath();
@@ -227,11 +246,13 @@ export async function createFilm(source: FilmSource, options: VideoOptions): Pro
 
     const { index } = heads[frame];
     const { v, t, k } = log.points[index];
-    const resting = k === Kind.dayBreak || log.stays.some((s) => s.index === index);
-    const time = timeAt(log, timeline, (frame / (playing - 1)) * timeline.playEnd);
+    const resting =
+      moments[frame].travel !== null ||
+      k === Kind.dayBreak ||
+      log.stays.some((s) => s.index === index);
     const date = log.kind === 'trip' ? `${shortDate(dateKey(t))} ` : '';
     const values = [
-      ['時刻', `${date}${clock(time)}`, ''],
+      ['時刻', `${date}${clock(times[frame])}`, ''],
       ['速度', String(resting ? 0 : Math.round(v)), 'km/h'],
       ['標高', integer(heads[frame].z), 'm'],
     ];
@@ -247,8 +268,8 @@ export async function createFilm(source: FilmSource, options: VideoOptions): Pro
   function draw(frame: number) {
     const full = frame >= playing;
     const head = heads[Math.min(frame, playing - 1)];
-    const at = Math.min(frame, playing - 1) / (playing - 1);
-    scene.light(timeAt(log, timeline, at * timeline.playEnd));
+    const travel = moments[frame]?.travel ?? null;
+    scene.light(times[Math.min(frame, playing - 1)]);
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
     ctx.fillStyle = sky;
     ctx.fillRect(0, 0, width, height);
@@ -271,10 +292,17 @@ export async function createFilm(source: FilmSource, options: VideoOptions): Pro
       scene.shoot(head, full, shot);
       ctx.drawImage(renderer.domElement, 0, 0, width, height);
     }
+    if (travel !== null) {
+      // 夜の暗さ。名前や値は読めるように、地図だけにかける。
+      ctx.globalAlpha = nightShade(travel);
+      ctx.fillStyle = color('map-ground');
+      ctx.fillRect(0, 0, width, height);
+      ctx.globalAlpha = 1;
+    }
     const toScreen = (v: Tag['position']) =>
       options.flat ? plan.project({ x: v.x, y: -v.z }) : scene.project(v);
     drawTags(toScreen);
-    const marker = full ? null : toScreen(scene.headPosition(head));
+    const marker = full || travel !== null ? null : toScreen(scene.headPosition(head));
     if (marker) drawMarker(marker);
     drawTexts(Math.floor(frame / VALUE_STEP) * VALUE_STEP, full);
   }

@@ -42,7 +42,12 @@ export function usePlayback(log: Ref<Log>, timeline: Ref<Timeline>) {
   const head = computed(() => headAt(log.value, timeline.value, position.value));
 
   /** 再生位置での時刻(UNIX 秒) */
-  const time = computed(() => timeAt(log.value, timeline.value, position.value));
+  const time = computed(() => {
+    // 次の日へ移る前半は、前の日の終わりの時刻のままにする。陰影は、最も暗い途中で切り替わる。
+    if (travel.value && travel.value.progress < 0.5)
+      return log.value.points[Math.max(0, head.value.index - 1)].t;
+    return timeAt(log.value, timeline.value, position.value);
+  });
 
   const chapters = computed<Chapter[]>(() => {
     const { rides, groups } = log.value;

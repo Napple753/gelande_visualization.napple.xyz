@@ -62,17 +62,14 @@ export interface PlacedTag {
 /**
  * ラベルを置く。重なるときは上下にずらし、引き出し線を付ける。画面の端では動かさず、はみ出した分は切れる。
  * at は指す場所(px)で、null なら出さない。
- * width を渡すと、指す場所が画面の中にあるラベルを、左右にはみ出さないように寄せる。
  */
 export function placeTags(
-  tags: { at: { x: number; y: number } | null; w: number; h: number; road: boolean }[],
-  width?: number
+  tags: { at: { x: number; y: number } | null; w: number; h: number; road: boolean }[]
 ): (PlacedTag | null)[] {
   const placed: { x: number; y: number; w: number; h: number }[] = [];
   return tags.map(({ at, w, h, road }) => {
     if (!at) return null;
-    let x = at.x - w / 2;
-    if (width && at.x >= 0 && at.x <= width) x = Math.max(4, Math.min(width - w - 4, x));
+    const x = at.x - w / 2;
     // 道路の名前は、道の上に重ねて置く。
     const y0 = road ? at.y - h / 2 : at.y - 26;
     let y = y0;

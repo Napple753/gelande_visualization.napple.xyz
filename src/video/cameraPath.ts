@@ -1,5 +1,6 @@
 // 立体の動画の、カメラの動き。全コマの位置が先に分かっているので、前後の時間の平均で滑らかにする。
 import type { Shot } from '@/scene/SnowScene.ts';
+import { travelCamera } from '@/scene/travel.ts';
 
 /** その場所と、斜面の傾き(東・北へ 1 m 進んだときに下る量。強調した高さで測る) */
 export interface Sample {
@@ -112,19 +113,33 @@ function turnTo(from: number, to: number) {
   return from + Math.atan2(Math.sin(d), Math.cos(d));
 }
 
+/** 次の日の場所へ移るカメラ。いったん両方の場所が見えるまで引き、横へ動いてから寄る。 */
+export function travelShot(a: Shot, b: Shot, progress: number): Shot {
+  const distance = Math.hypot(a.center.x - b.center.x, a.center.y - b.center.y);
+  const { shift, zoom } = travelCamera(progress, {
+    from: 1 / a.radius,
+    wide: 1 / (distance * 0.65 + NEAREST),
+    to: 1 / b.radius,
+  });
+  return { ...mix(a, b, shift), radius: 1 / zoom };
+}
+
 /** a から b へ、f(0〜1)だけ動かしたカメラ */
 export function between(a: Shot, b: Shot, f: number): Shot {
   const e = f * f * (3 - 2 * f);
-  const mix = (p: number, q: number) => p + (q - p) * e;
+  // 比で動かすと、引く速さが一定に見える。
+  return { ...mix(a, b, e), radius: a.radius * (b.radius / a.radius) ** e };
+}
+
+function mix(a: Shot, b: Shot, f: number): Omit<Shot, 'radius'> {
+  const at = (p: number, q: number) => p + (q - p) * f;
   return {
     center: {
-      x: mix(a.center.x, b.center.x),
-      y: mix(a.center.y, b.center.y),
-      z: mix(a.center.z, b.center.z),
+      x: at(a.center.x, b.center.x),
+      y: at(a.center.y, b.center.y),
+      z: at(a.center.z, b.center.z),
     },
-    yaw: mix(a.yaw, turnTo(a.yaw, b.yaw)),
-    pitch: mix(a.pitch, b.pitch),
-    // 比で動かすと、引く速さが一定に見える。
-    radius: a.radius * (b.radius / a.radius) ** e,
+    yaw: at(a.yaw, turnTo(a.yaw, b.yaw)),
+    pitch: at(a.pitch, b.pitch),
   };
 }

@@ -103,6 +103,8 @@ test('日をまたぐときは、時間を止めて 3 秒かけて次の日へ�
   vi.advanceTimersByTime(100);
   expect(p.travel.value).not.toBeNull();
   expect(p.position.value).toBe(play[next]);
+  // 陰影は、途中まで前の日の終わりの時刻に合わせる。
+  expect(p.time.value).toBe(trip.points[next - 1].t);
 
   // 途中で止めると移動も止まり、続きから動く。
   vi.advanceTimersByTime(1400);
@@ -114,6 +116,7 @@ test('日をまたぐときは、時間を止めて 3 秒かけて次の日へ�
   p.toggle();
   vi.advanceTimersByTime(1000);
   expect(p.position.value).toBe(play[next]);
+  expect(p.time.value).toBe(trip.points[next].t);
   vi.advanceTimersByTime(700);
   expect(p.travel.value).toBeNull();
   expect(p.position.value).toBeGreaterThan(play[next]);
