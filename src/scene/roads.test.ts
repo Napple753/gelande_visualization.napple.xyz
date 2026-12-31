@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import type { Terrain } from '@/terrain/terrain.ts';
 import { clipLine } from './roadLines.ts';
-import { groundHeight, ribbon } from './roadMesh.ts';
+import { groundHeight, ribbon, roadLevel } from './roadMesh.ts';
 
 const box = { x0: 0, x1: 100, y0: 0, y1: 100 };
 
@@ -67,4 +67,10 @@ test('地面の高さは、三角形に分けた面の上になる', () => {
   // 北東と南西を結ぶ対角線の上
   expect(groundHeight(t, { x: 50, y: 50 })).toBeCloseTo(15, 0);
   expect(groundHeight(t, { x: 75, y: 25 })).toBeCloseTo(57.5, 0);
+});
+
+test('寄るほど細い帯を選び、実際の幅になったらそれ以上は変えない', () => {
+  const layers = [{ meters: 13, pixels: 2 }];
+  expect(roadLevel(layers, 100)).toBeGreaterThan(roadLevel(layers, 20));
+  expect(roadLevel(layers, 1)).toBe(roadLevel(layers, 0.1));
 });

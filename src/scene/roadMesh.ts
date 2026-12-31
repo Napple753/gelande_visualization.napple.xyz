@@ -64,44 +64,78 @@ export function groundHeight(t: Terrain, { x, y }: Place): number {
     : se + (sw - se) * (1 - f) + (ne - se) * (1 - g);
 }
 
-/** 地面に沿わせた帯で道路を描く。拡大しても縁がぼやけない。 */
-export function roadMesh(layers: RoadLayer[], t: Terrain, exaggeration: number): Group {
-  const group = new Group();
-  const step = (t.x1 - t.x0) / (t.nx - 1) / 2;
-  /** 全体を見せたときの、画面の 1 px のおおよその長さ(m) */
-  const pixel = t.span / 700;
-  const add = (lines: Place[][], width: number, color: string) => {
-    const position: number[] = [];
-    const index: number[] = [];
-    for (const line of lines) {
-      ribbon(line, width, step).forEach((sides, i) => {
-        const n = position.length / 3;
-        for (const p of sides) {
-          position.push(p.x, (groundHeight(t, p) - t.lowest) * exaggeration + 1, -p.y);
-        }
-        if (i) index.push(n - 2, n - 1, n, n - 1, n + 1, n);
-      });
+/** 帯を作り直す、拡大率の刻み(倍) */
+const LEVEL = 1.5;
+
+/** 画面の 1 px が pixel(m) のときに使う帯の段。寄って幅の下限が効かなくなった先は、同じ段にする。 */
+export function roadLevel(layers: Pick<RoadLayer, 'meters' | 'pixels'>[], pixel: number): number {
+  const finest = Math.min(...[...layers, ROAD_EDGE].map((l) => l.meters / l.pixels));
+  return Math.round(Math.log(Math.max(finest, pixel)) / Math.log(LEVEL));
+}
+
+/** 地面に沿わせた帯で描く道路。拡大しても縁がぼやけない。 */
+export class RoadMesh {
+  readonly group = new Group();
+  private readonly levels = new Map<number, Group>();
+  private readonly layers: RoadLayer[];
+  private readonly terrain: Terrain;
+  private readonly exaggeration: number;
+
+  constructor(layers: RoadLayer[], terrain: Terrain, exaggeration: number) {
+    this.layers = layers;
+    this.terrain = terrain;
+    this.exaggeration = exaggeration;
+  }
+
+  /** 画面の 1 px に当たる長さ(m)に合わせて、帯の幅を選ぶ。一度作った帯は使い回す。 */
+  update(pixel: number) {
+    if (!this.layers.length || !this.group.visible) return;
+    const level = roadLevel(this.layers, pixel);
+    if (!this.levels.has(level)) {
+      const made = this.build(LEVEL ** level);
+      this.levels.set(level, made);
+      this.group.add(made);
     }
-    const geometry = new BufferGeometry();
-    geometry.setAttribute('position', new Float32BufferAttribute(position, 3));
-    geometry.setIndex(index);
-    const material = new MeshBasicMaterial({
-      color,
-      side: DoubleSide,
-      // 地面に埋もれないように手前に寄せる。帯同士は、奥行きではなく描く順で重ねる。
-      depthWrite: false,
-      polygonOffset: true,
-      polygonOffsetFactor: -4,
-      polygonOffsetUnits: -8,
-    });
-    const mesh = new Mesh(geometry, material);
-    // 木や軌跡の後に描き、それらに隠れる部分を除く。
-    mesh.renderOrder = 1 + group.children.length / 100;
-    group.add(mesh);
-  };
-  const width = ({ meters, pixels }: { meters: number; pixels: number }) =>
-    Math.max(meters, pixels * pixel);
-  for (const l of layers) add(l.lines, width(l) + width(ROAD_EDGE), COLOR.roadEdge);
-  for (const l of layers) add(l.lines, width(l), l.color);
-  return group;
+    for (const [key, g] of this.levels) g.visible = key === level;
+  }
+
+  private build(pixel: number): Group {
+    const group = new Group();
+    const { layers, terrain: t } = this;
+    const step = (t.x1 - t.x0) / (t.nx - 1) / 2;
+    const add = (lines: Place[][], width: number, color: string) => {
+      const position: number[] = [];
+      const index: number[] = [];
+      for (const line of lines) {
+        ribbon(line, width, step).forEach((sides, i) => {
+          const n = position.length / 3;
+          for (const p of sides) {
+            position.push(p.x, (groundHeight(t, p) - t.lowest) * this.exaggeration + 1, -p.y);
+          }
+          if (i) index.push(n - 2, n - 1, n, n - 1, n + 1, n);
+        });
+      }
+      const geometry = new BufferGeometry();
+      geometry.setAttribute('position', new Float32BufferAttribute(position, 3));
+      geometry.setIndex(index);
+      const material = new MeshBasicMaterial({
+        color,
+        side: DoubleSide,
+        // 地面に埋もれないように手前に寄せる。帯同士は、奥行きではなく描く順で重ねる。
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -4,
+        polygonOffsetUnits: -8,
+      });
+      const mesh = new Mesh(geometry, material);
+      // 木や軌跡の後に描き、それらに隠れる部分を除く。
+      mesh.renderOrder = 1 + group.children.length / 100;
+      group.add(mesh);
+    };
+    const width = ({ meters, pixels }: { meters: number; pixels: number }) =>
+      Math.max(meters, pixels * pixel);
+    for (const l of layers) add(l.lines, width(l) + width(ROAD_EDGE), COLOR.roadEdge);
+    for (const l of layers) add(l.lines, width(l), l.color);
+    return group;
+  }
 }

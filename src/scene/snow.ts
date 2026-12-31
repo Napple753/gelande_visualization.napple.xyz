@@ -135,8 +135,7 @@ export function paintSnow(
 
   // 道路は雪面とは別に描く。ここでは、上に木を置かないための印だけを付ける。
   const roads = newCanvas().getContext('2d', { willReadFrequently: true })!;
-  // 広い範囲では道路を太く描くので、その分だけ広く空ける。
-  roads.lineWidth = Math.max(2, Math.max(CLEARING, t.span / 200) * scale);
+  roads.lineWidth = Math.max(2, CLEARING * scale);
   roads.beginPath();
   for (const { points } of courses?.roads ?? []) {
     points.forEach((p, i) => {

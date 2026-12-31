@@ -26,7 +26,7 @@ import { sampleGrid, type Terrain } from '@/terrain/terrain.ts';
 import { forest, tube, TUBE_INDICES, tubePositions } from './meshes.ts';
 import type { PlanSource } from './PlanMap.ts';
 import { roadLayers } from './roadLines.ts';
-import { roadMesh } from './roadMesh.ts';
+import { RoadMesh } from './roadMesh.ts';
 import { paintSnow } from './snow.ts';
 import { BAR, COLOR, FAST, PITCH, type Widths } from './style.ts';
 import { travelCamera } from './travel.ts';
@@ -81,7 +81,7 @@ export class SnowScene {
   private readonly stays: { mesh: Mesh; index: number }[] = [];
   /** 2 次元の図を作る材料 */
   readonly plan: PlanSource;
-  private readonly roads: Object3D;
+  private readonly roads: RoadMesh;
   private widths: Widths = { run: 1, lift: 1 };
   private readonly middle: Vector3;
   private readonly focus: { center: Vector3; zoom: number }[];
@@ -119,8 +119,8 @@ export class SnowScene {
 
     const art = this.addGround(courses, compact ? 7500 : 11000, Math.sqrt(big));
     const layers = roadLayers(courses?.roads ?? [], terrain);
-    this.roads = roadMesh(layers, terrain, EXAGGERATION);
-    this.scene.add(this.roads);
+    this.roads = new RoadMesh(layers, terrain, EXAGGERATION);
+    this.scene.add(this.roads.group);
     this.addTracks(thick);
     const { ridden, others } = liftsToDraw(log, courses);
     for (const { ends, name, groups } of ridden) {
@@ -172,7 +172,7 @@ export class SnowScene {
 
   /** 道路を出すかを変える。 */
   showRoads(visible: boolean) {
-    this.roads.visible = visible;
+    this.roads.group.visible = visible;
   }
 
   /** 線の太さを変える。 */
@@ -398,6 +398,7 @@ export class SnowScene {
     camera.setViewOffset(this.width, this.height, 0, BAR / 2, this.width, this.height);
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld();
+    this.roads.update(this.toMeters(1));
     this.renderer.render(this.scene, camera);
   }
 
