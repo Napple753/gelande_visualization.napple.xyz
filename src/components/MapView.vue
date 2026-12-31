@@ -16,7 +16,7 @@
   import { buildTags, placeTags, type Tag } from '@/scene/labels.ts';
   import { PlanMap, type PlanView } from '@/scene/PlanMap.ts';
   import { lineWidths, PITCH } from '@/scene/style.ts';
-  import { nightShade } from '@/scene/travel.ts';
+  import { nightShade } from '@/scene/night.ts';
   import type { SnowScene, View } from '@/scene/SnowScene.ts';
   import { codeOf, messageOf } from '@/state/messages.ts';
   import { useDisplay } from '@/state/display.ts';
@@ -257,9 +257,9 @@
   // 書体は使う文字が出てから読み込まれ、ラベルの大きさが変わる。読み込むたびに置き直す。
   onMounted(() => document.fonts?.addEventListener('loadingdone', draw));
   onBeforeUnmount(() => document.fonts?.removeEventListener('loadingdone', draw));
-  const { position, playing, group, travel } = props.playback;
-  /** 次の日へ移る間の、夜の暗さ */
-  const night = computed(() => (travel.value ? nightShade(travel.value.progress) : 0));
+  const { position, playing, group, travel, time } = props.playback;
+  /** 地図にかける、夜の暗さ */
+  const night = computed(() => nightShade(time.value, props.log, travel.value?.progress ?? null));
   watch([position, playing, group, travel], ([p, , g], [old, , oldGroup]) => {
     if (g !== oldGroup) resetPlan();
     if (playing.value && !calm && !flat.value) {

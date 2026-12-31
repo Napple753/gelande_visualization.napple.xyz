@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { nightShade, travelCamera } from './travel.ts';
+import { travelCamera } from './travel.ts';
 
 const zooms = { from: 60, wide: 1, to: 50 };
 
@@ -23,11 +23,4 @@ test('途中で飛ばずに動く', () => {
 
 test('近い場所へ移るときは、必要以上に引かない', () => {
   expect(travelCamera(0.5, { from: 2, wide: 5, to: 2 }).zoom).toBe(2);
-});
-
-test('日の間は途中が最も暗く、始まりと終わりでは暗くしない', () => {
-  expect(nightShade(0)).toBe(0);
-  expect(nightShade(1)).toBe(0);
-  expect(nightShade(0.5)).toBeGreaterThan(nightShade(0.1));
-  expect(nightShade(0.5)).toBeLessThan(0.7);
 });

@@ -6,7 +6,7 @@ import { buildTags, placeTags, type Tag } from '@/scene/labels.ts';
 import { PlanMap } from '@/scene/PlanMap.ts';
 import { createRenderer, EXAGGERATION, type Shot, SnowScene } from '@/scene/SnowScene.ts';
 import { lineWidths } from '@/scene/style.ts';
-import { nightShade } from '@/scene/travel.ts';
+import { nightShade } from '@/scene/night.ts';
 import type { DisplaySettings } from '@/state/display.ts';
 import { sampleGrid, type Terrain } from '@/terrain/terrain.ts';
 import { between, followPath, overview, type Sample, travelShot } from './cameraPath.ts';
@@ -269,7 +269,8 @@ export async function createFilm(source: FilmSource, options: VideoOptions): Pro
     const full = frame >= playing;
     const head = heads[Math.min(frame, playing - 1)];
     const travel = moments[frame]?.travel ?? null;
-    scene.light(times[Math.min(frame, playing - 1)]);
+    const time = times[Math.min(frame, playing - 1)];
+    scene.light(time);
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
     ctx.fillStyle = sky;
     ctx.fillRect(0, 0, width, height);
@@ -292,9 +293,10 @@ export async function createFilm(source: FilmSource, options: VideoOptions): Pro
       scene.shoot(head, full, shot);
       ctx.drawImage(renderer.domElement, 0, 0, width, height);
     }
-    if (travel !== null) {
+    const night = nightShade(time, log, travel);
+    if (night) {
       // 夜の暗さ。名前や値は読めるように、地図だけにかける。
-      ctx.globalAlpha = nightShade(travel);
+      ctx.globalAlpha = night;
       ctx.fillStyle = color('map-ground');
       ctx.fillRect(0, 0, width, height);
       ctx.globalAlpha = 1;

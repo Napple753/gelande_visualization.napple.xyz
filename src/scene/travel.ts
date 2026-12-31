@@ -1,11 +1,8 @@
-const smoothstep = (v: number) => {
+/** 0〜1 を、始まりと終わりでなめらかに変わる 0〜1 に直す。 */
+export const smoothstep = (v: number) => {
   const f = Math.max(0, Math.min(1, v));
   return f * f * (3 - 2 * f);
 };
-
-/** 日の間の夜を表す暗さ(0〜1)。移り始めと終わりで、なめらかに変える。 */
-export const nightShade = (progress: number) =>
-  0.5 * smoothstep(Math.min(progress, 1 - progress) / 0.3);
 
 /** 離れた場所へ移るときのカメラ。いったん引き、横へ動いてから寄る。 */
 export function travelCamera(
