@@ -1,4 +1,6 @@
-# gelande-visualization.napple.xyz
+# YUKIATO
+
+3D SKI & SNOWBOARD LOG — 滑った跡を、立体に。
 
 スキー・スノーボードの GPX を、立体の雪山に重ねて表示する Web ページ(準備中)。
 
@@ -30,6 +32,8 @@ GitHub の Settings → Secrets and variables → Actions に、次の secrets �
 
 - `CLOUDFLARE_API_TOKEN`: Workers と、ゾーン `napple.xyz` の Workers Routes・DNS を編集できるトークン
 - `CLOUDFLARE_ACCOUNT_ID`
+
+検索結果には載せない設定にしている([public/_headers](public/_headers) の `X-Robots-Tag: noindex`)。載せるときは、この指定を消す。
 
 ## コース・リフト・道路のデータ
 

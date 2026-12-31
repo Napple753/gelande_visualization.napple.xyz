@@ -23,7 +23,7 @@
     cursor: pointer;
   }
   label:focus-within {
-    outline: 3px solid var(--hot);
+    outline: 2px solid var(--interactive-outline);
     outline-offset: 2px;
   }
   input {

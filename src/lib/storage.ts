@@ -47,3 +47,24 @@ export function getStops(date: string): TimeRange[] {
 
 export const setStops = (date: string, stops: TimeRange[]) =>
   write(`stop:${date}`, stops.length ? JSON.stringify(stops) : '');
+
+/** 地図の見た目の設定。中身の検査は読む側で行う。 */
+export function readDisplay(): unknown {
+  try {
+    return JSON.parse(localStorage.getItem('mapDisplay') ?? 'null');
+  } catch {
+    return null;
+  }
+}
+
+export function writeDisplay(value: object) {
+  try {
+    localStorage.setItem('mapDisplay', JSON.stringify(value));
+  } catch {
+    // 保存できなくても、このページを開いている間は使える。
+  }
+}
+
+/** 画面の配色。index.html も、描き始める前に同じキーを読む。 */
+export const readTheme = () => read('theme');
+export const writeTheme = (theme: string) => write('theme', theme);

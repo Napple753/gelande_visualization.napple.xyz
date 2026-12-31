@@ -1,16 +1,27 @@
 <script setup lang="ts">
   import type { Vector3, WebGLRenderer } from 'three';
-  import { onBeforeUnmount, onMounted, ref, shallowRef, useTemplateRef, watch } from 'vue';
+  import {
+    computed,
+    onBeforeUnmount,
+    onMounted,
+    ref,
+    shallowRef,
+    useTemplateRef,
+    watch,
+  } from 'vue';
   import type { Log } from '@/core/index.ts';
   import { integer, shortDate } from '@/lib/format.ts';
   import { loadCourses } from '@/courses/load.ts';
   import { buildOverlay } from '@/courses/overlay.ts';
   import { PlanMap, type PlanView } from '@/scene/PlanMap.ts';
+  import { PITCH } from '@/scene/style.ts';
   import type { SnowScene, View } from '@/scene/SnowScene.ts';
   import { messageOf } from '@/state/messages.ts';
+  import { useDisplay } from '@/state/display.ts';
   import { type Playback, reducedMotion } from '@/state/playback.ts';
   import { useSkiLog } from '@/state/skiLog.ts';
   import type { Terrain } from '@/terrain/terrain.ts';
+  import MapCompass from './MapCompass.vue';
 
   const props = defineProps<{ log: Log; playback: Playback; expanded: boolean; idle: boolean }>();
   /** 真上から見た 2 次元の図を見せる */
@@ -18,6 +29,14 @@
   /** なぞらずに、地図を軽く押した */
   const emit = defineEmits<{ tap: [e: PointerEvent] }>();
   const { viewId, key, nameOf, terrainOf } = useSkiLog();
+
+  const display = useDisplay();
+  /** 設定の 1 倍に当たる太さ */
+  const BASE_WIDTH = 0.5;
+  const widths = computed(() => ({
+    run: display.settings.runWidth * BASE_WIDTH,
+    lift: display.settings.liftWidth * BASE_WIDTH,
+  }));
 
   const box = useTemplateRef('box');
   const canvas = useTemplateRef('canvas');
@@ -29,6 +48,11 @@
   const zoomed = ref(false);
   /** 再生中の現在位置(px)。見せないときは null。 */
   const marker = ref<{ x: number; y: number } | null>(null);
+
+  /** 図の上での北の向き(rad)。真上の図では、いつも上。 */
+  const north = ref(0);
+  /** 縮尺の棒。立体の図では、中央での目安。 */
+  const scale = ref({ text: '', width: 0 });
 
   const view: View = { yaw: 0, zoom: 1 };
   const planView: PlanView = { zoom: 1, panX: 0, panY: 0 };
@@ -52,13 +76,13 @@
   const tags = shallowRef<Tag[]>([]);
 
   const buildTags = (): Tag[] => [
-    ...pointTags(),
-    ...(scene.value?.liftNames ?? []).map(({ name, ...rest }) => ({
+    ...(display.settings.pointNames ? pointTags() : []),
+    ...((display.settings.liftNames && scene.value?.liftNames) || []).map(({ name, ...rest }) => ({
       text: name,
       kind: 'lift' as const,
       ...rest,
     })),
-    ...(scene.value?.roadNames ?? []).map(({ name, position }) => ({
+    ...((display.settings.roadNames && scene.value?.roadNames) || []).map(({ name, position }) => ({
       text: name,
       kind: 'road' as const,
       position,
@@ -98,11 +122,11 @@
     return Math.atan2(x, -y) - 0.2;
   }
 
-  /** 立体の座標を、見せている図の上の位置(px)に直す。画面の外なら null。 */
+  /** 立体の座標を、見せている図の上の位置(px)に直す。カメラの後ろなら null。 */
   const toScreen = (s: SnowScene, v: Vector3) =>
     flat.value && plan ? plan.project({ x: v.x, y: -v.z }) : s.project(v);
 
-  /** ラベルを置く。重なるときは上下にずらし、引き出し線を付ける。画面の外なら隠す。 */
+  /** ラベルを置く。重なるときは上下にずらし、引き出し線を付ける。画面の端では動かさず、はみ出した分は切れる。 */
   function placeTags(s: SnowScene) {
     const placed: { x: number; y: number; w: number; h: number }[] = [];
     let path = '';
@@ -116,7 +140,7 @@
       e.style.visibility = p ? 'visible' : 'hidden';
       if (!p) return;
       const [w, h] = [e.offsetWidth, e.offsetHeight];
-      const x = Math.max(2, Math.min(box.value!.clientWidth - w - 2, p.x - w / 2));
+      const x = p.x - w / 2;
       const road = tag.kind === 'road';
       // 道路の名前は、道の上に重ねて置く。
       const y0 = road ? p.y - h / 2 : p.y - 26;
@@ -138,15 +162,41 @@
     leads.value = path;
   }
 
+  /** 110 px に収まる、切りのよい長さの棒にする。 */
+  function scaleOf(toMeters: (pixels: number) => number) {
+    const max = toMeters(110);
+    const unit = 10 ** Math.floor(Math.log10(max));
+    const length = ([5, 2].find((n) => n * unit <= max) ?? 1) * unit;
+    const text = length >= 1000 ? `${length / 1000} km` : `${length} m`;
+    return { text, width: (length / max) * 110 };
+  }
+
   function draw() {
     const s = scene.value;
     if (!s) return;
-    const { head, full, group, playing } = props.playback;
+    const { head, full, group, playing, rate, travel } = props.playback;
     const shown = { head: head.value, full: full.value, group: group.value };
-    if (flat.value && plan) plan.render({ ...shown, view: planView });
-    else s.render({ ...shown, follow: playing.value && !calm, smooth: !calm, view });
+    if (flat.value && plan)
+      plan.render({
+        ...shown,
+        view: planView,
+        widths: widths.value,
+        roads: display.settings.roads,
+      });
+    else
+      s.render({
+        ...shown,
+        follow: playing.value && !calm,
+        rate: rate.value,
+        travel: travel.value,
+        smooth: !calm,
+        view,
+      });
+    const shownMap = flat.value && plan ? plan : s;
+    scale.value = scaleOf((pixels) => shownMap.toMeters(pixels));
+    north.value = flat.value ? 0 : view.yaw;
     placeTags(s);
-    marker.value = full.value ? null : toScreen(s, s.headPosition(head.value));
+    marker.value = full.value || travel.value ? null : toScreen(s, s.headPosition(head.value));
   }
 
   function resize() {
@@ -171,6 +221,8 @@
       courses && buildOverlay(courses, props.log, terrain),
       innerWidth < 600
     );
+    scene.value.setWidths(widths.value);
+    if (!display.settings.roads) scene.value.showRoads(false);
     plan = new PlanMap(planCanvas.value!, scene.value.plan);
     resize();
   }
@@ -231,6 +283,9 @@
     () => [
       scene.value,
       props.log,
+      display.settings.pointNames,
+      display.settings.liftNames,
+      display.settings.roadNames,
       ...props.log.groups.map((g) => ('date' in g ? nameOf(g.date) : '')),
     ],
     () => (tags.value = buildTags()),
@@ -241,12 +296,12 @@
   // 書体は使う文字が出てから読み込まれ、ラベルの大きさが変わる。読み込むたびに置き直す。
   onMounted(() => document.fonts?.addEventListener('loadingdone', draw));
   onBeforeUnmount(() => document.fonts?.removeEventListener('loadingdone', draw));
-  const { position, playing, group } = props.playback;
-  watch([position, playing, group], ([p, , g], [old, , oldGroup]) => {
+  const { position, playing, group, travel } = props.playback;
+  watch([position, playing, group, travel], ([p, , g], [old, , oldGroup]) => {
     if (g !== oldGroup) resetPlan();
     if (playing.value && !calm && !flat.value) {
       // 再生中は、1 秒に 0.06 rad ずつゆっくり回す。
-      view.yaw += (Math.max(0, p - old) / props.playback.speed.value) * 0.06;
+      view.yaw += (Math.max(0, p - old) / props.playback.rate.value) * 0.06;
     }
     draw();
   });
@@ -258,6 +313,17 @@
     draw();
   }
   watch(flat, draw);
+  watch(widths, (w) => {
+    scene.value?.setWidths(w);
+    draw();
+  });
+  watch(
+    () => display.settings.roads,
+    (visible) => {
+      scene.value?.showRoads(visible);
+      draw();
+    }
+  );
 
   /** なぞっている指やマウスの、前回の位置 */
   let drag: { x: number; y: number } | null = null;
@@ -318,9 +384,21 @@
       <!-- 線やラベルに隠れないように、最後に置いて一番手前に出す。 -->
       <i v-if="marker" :style="{ transform: `translate(${marker.x}px, ${marker.y}px)` }"></i>
     </div>
-    <div class="view" :class="{ idle }">
-      <button aria-label="拡大" @click="zoomBy(1.35)">+</button>
-      <button aria-label="縮小" @click="zoomBy(1 / 1.35)">−</button>
+    <p v-if="!status && scale.width" class="scale">
+      {{ scale.text }}
+      <i :style="{ width: `${scale.width}px` }"></i>
+    </p>
+    <div class="corner">
+      <MapCompass :north="north" :pitch="flat ? Math.PI / 2 : PITCH" />
+      <div class="view" :class="{ idle }">
+        <button :aria-label="flat ? '立体で見る' : '平面で見る'" @click="flat = !flat">
+          {{ flat ? '立体' : '平面' }}
+        </button>
+        <div class="zoom">
+          <button aria-label="拡大" @click="zoomBy(1.35)">+</button>
+          <button aria-label="縮小" @click="zoomBy(1 / 1.35)">−</button>
+        </div>
+      </div>
     </div>
   </div>
 </template>
@@ -360,10 +438,10 @@
     top: -11px;
     width: 22px;
     height: 22px;
-    border: 4px solid var(--ink);
+    border: 4px solid var(--map-ink);
     border-radius: 50%;
-    background: var(--hot);
-    box-shadow: 0 0 0 2px #fff;
+    background: var(--data-hot);
+    box-shadow: 0 0 0 2px var(--on-map);
   }
   .status {
     position: absolute;
@@ -375,11 +453,11 @@
     inset: 0;
     pointer-events: none;
   }
-  svg {
+  .overlay svg {
     position: absolute;
     width: 100%;
     height: 100%;
-    stroke: #fff;
+    stroke: var(--on-map);
     stroke-width: 1.5;
   }
   .overlay span {
@@ -388,7 +466,7 @@
     top: 0;
     padding: 2px 8px;
     border-radius: 4px;
-    background: var(--ink);
+    background: var(--map-ink);
     font-weight: 700;
     font-size: 14px;
     line-height: 1.3;
@@ -396,24 +474,53 @@
   }
   .overlay .lift {
     padding: 1px 6px;
-    background: #fff;
-    color: var(--ink);
+    background: var(--map-label);
+    color: var(--map-ink);
     font-size: 13px;
   }
   .overlay .road {
     padding: 0 6px;
-    border: 1px solid #4a5a8c;
-    background: #ffe9ad;
-    color: var(--ink);
+    border: 1px solid var(--map-road-edge);
+    background: var(--map-road-label);
+    color: var(--map-ink);
     font-size: 12px;
   }
-  .view {
+  .scale {
+    /* シークバーのすぐ上。操作が消えている間は、MapPlayer が画面の下の端まで下げる。 */
     position: absolute;
     right: 12px;
-    top: 12px;
+    bottom: calc(84px + max(6px, env(safe-area-inset-bottom)));
+    /* 操作の下地の影が、上に重ならないようにする。 */
+    z-index: 1;
+    transition: transform 0.25s;
+    padding: 2px 10px 6px;
+    border: 1px solid var(--outline);
+    border-radius: 4px;
+    background: var(--surface);
+    color: var(--on-surface);
+    font-weight: 700;
+    font-size: 13px;
+    text-align: center;
+    pointer-events: none;
+  }
+  .scale i {
+    display: block;
+    margin: auto;
+    height: 6px;
+    border: solid currentcolor;
+    border-width: 0 2px 2px;
+  }
+  .corner {
+    position: absolute;
+    right: 12px;
+    top: 8px;
     display: grid;
-    border-radius: 8px;
-    overflow: hidden;
+    justify-items: center;
+    gap: 4px;
+  }
+  .view {
+    display: grid;
+    gap: 8px;
     transition: opacity 0.25s;
   }
   .view.idle {
@@ -422,11 +529,21 @@
   .view button {
     width: 44px;
     padding: 0;
+  }
+  .zoom {
+    display: grid;
+    border-radius: 8px;
+    overflow: hidden;
+  }
+  .zoom button {
     border-radius: 0;
-    background: rgb(5 14 56 / 72%);
     font-size: 20px;
   }
-  .view button + button {
-    border-top: 1px solid rgb(255 255 255 / 20%);
+  /* 角を丸めるために外側を切っているので、内側に出す。 */
+  .zoom button:focus-visible {
+    outline-offset: -3px;
+  }
+  .zoom button + button {
+    border-top: 0;
   }
 </style>

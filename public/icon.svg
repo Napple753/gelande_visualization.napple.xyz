@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <clipPath id="slope"><path d="M-20 716L452 206Q512 142 572 206L1044 716V1044H-20Z"/></clipPath>
+  <rect width="1024" height="1024" fill="#1A1A40"/>
+  <g clip-path="url(#slope)">
+    <rect width="1024" height="1024" fill="#FFFFFF"/>
+    <path fill="#D5D8F0" d="M516 150C516 260 624 310 624 424C624 570 404 600 404 716C404 836 680 850 760 1060H1044V150Z"/>
+    <path fill="#F08A3C" d="M504 150C504 270 574 320 574 412C574 550 278 570 278 742C278 880 430 930 510 1060H760C680 850 404 836 404 716C404 600 624 570 624 424C624 310 520 260 520 150Z"/>
+  </g>
+</svg>

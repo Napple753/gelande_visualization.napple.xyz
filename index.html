@@ -3,7 +3,30 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>滑走ログ 3D</title>
+    <!-- 色は src/styles/theme.css の --surface に合わせる。 -->
+    <meta
+      name="theme-color"
+      content="#ffffff"
+      data-scheme="light"
+      media="(prefers-color-scheme: light)"
+    />
+    <meta
+      name="theme-color"
+      content="#1a1a40"
+      data-scheme="dark"
+      media="(prefers-color-scheme: dark)"
+    />
+    <script>
+      // 選んだ配色を描き始める前に効かせ、開いたときのちらつきを防ぐ。続きは src/state/theme.ts。
+      try {
+        const theme = localStorage.getItem('theme');
+        if (theme === 'light' || theme === 'dark') document.documentElement.dataset.theme = theme;
+      } catch {}
+    </script>
+    <link rel="icon" href="/favicon.ico" sizes="32x32" />
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <title>YUKIATO — 滑った跡を、立体に。</title>
   </head>
   <body>
     <div id="app"></div>

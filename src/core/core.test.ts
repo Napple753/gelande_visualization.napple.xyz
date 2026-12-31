@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest';
 import {
   analyse,
   buildTimeline,
+  Kind,
   combineDays,
   correctedPoints,
   findOverlaps,
@@ -9,6 +10,7 @@ import {
   mergeFiles,
   parseGpx,
   splitDays,
+  timeAt,
   type TimeRange,
   writeGpx,
 } from './index.ts';
@@ -151,10 +153,19 @@ test('全体表示は日ごとの合計になり、再生は休憩や日の区�
   expect(trip.groups.map((g) => g.runCount)).toEqual([2, 3]);
   const timeline = buildTimeline(trip);
   for (let i = 1; i < timeline.play.length; i++) {
-    expect(timeline.play[i] - timeline.play[i - 1]).toBeLessThanOrEqual(6);
+    const [p, q] = [trip.points[i - 1], trip.points[i]];
+    const step = timeline.play[i] - timeline.play[i - 1];
+    // リフトでは実時間どおりに進み、止まっている間は縮める。
+    if (p.k === Kind.lift) expect(step).toBeCloseTo(q.t - p.t);
+    else if (p.x === q.x && p.y === q.y) expect(step).toBeLessThanOrEqual(6);
   }
   expect(headAt(trip, timeline, timeline.playEnd).index).toBe(trip.points.length - 1);
   expect(headAt(trip, timeline, 0).index).toBe(0);
+
+  // 縮めた停止の間も、日と日の間も、記録の時刻に戻る。
+  const last = trip.points.findIndex((q) => q.k === Kind.dayBreak);
+  timeline.play.forEach((u, i) => expect(timeAt(trip, timeline, u)).toBeCloseTo(trip.points[i].t));
+  expect(timeAt(trip, timeline, timeline.play[last] + 0.5)).toBe(trip.points[last].t);
 });
 
 test('宿での記録の方が長くても、座標の原点はスキー場の中になる', () => {

@@ -1,7 +1,7 @@
 <script setup lang="ts">
   import { computed, ref } from 'vue';
-  import { headAt, type Log, type Timeline } from '@/core/index.ts';
-  import { clock, shortDate } from '@/lib/format.ts';
+  import { type Log, timeAt, type Timeline } from '@/core/index.ts';
+  import { dateTime } from '@/lib/format.ts';
   import type { Playback } from '@/state/playback.ts';
 
   const props = defineProps<{ log: Log; timeline: Timeline; playback: Playback; label: string }>();
@@ -18,6 +18,8 @@
   // ---- 指している場所の案内 ----
   /** つまみの半径(px)。左右の端で、つまみの中心がこの分だけ内側に来る。 */
   const RADIUS = 8;
+  /** 案内の幅の半分(px)。端でも切れない位置に置くのに使う。 */
+  const TIP = 78;
   const hover = ref<{ x: number; width: number; value: number } | null>(null);
   function onMove(e: PointerEvent) {
     const { left, width } = (e.currentTarget as HTMLElement).getBoundingClientRect();
@@ -29,12 +31,10 @@
     if (!hover.value) return null;
     const { x, width, value } = hover.value;
     const index = chapters.value.findLastIndex((c) => c.start <= value);
-    const g = props.log.groups[index];
-    const time = clock(props.log.points[headAt(props.log, props.timeline, value).index].t);
     return {
-      text: `${g && 'date' in g ? shortDate(g.date) : `${index + 1}本目`} ${time}`,
+      text: dateTime(timeAt(props.log, props.timeline, value)),
       // 端でも切れないようにする。
-      left: `${Math.max(52, Math.min(width - 52, x))}px`,
+      left: `${Math.max(TIP, Math.min(width - TIP, x))}px`,
       index,
     };
   });
@@ -121,11 +121,11 @@
     top: 0;
     height: 4px;
     border-radius: 1px;
-    background: rgb(255 255 255 / 38%);
+    background: var(--map-track);
     transition: transform 0.12s;
   }
   .done i {
-    background: var(--hot);
+    background: var(--map-accent);
   }
   .seek:hover i {
     transform: scaleY(1.5);
@@ -140,26 +140,29 @@
     height: 16px;
     margin: -8px;
     border-radius: 50%;
-    background: var(--hot);
+    background: var(--map-accent);
     transition: transform 0.12s;
   }
   .seek:hover b {
     transform: scale(1.2);
   }
   .seek:has(:focus-visible) b {
-    outline: 3px solid #fff;
+    outline: 2px solid var(--on-map);
     outline-offset: 2px;
   }
   .tip {
     position: absolute;
     bottom: 32px;
+    /* 縮尺より手前に出す。 */
+    z-index: 1;
     transform: translateX(-50%);
     padding: 3px 8px;
     border-radius: 4px;
-    background: rgb(5 14 56 / 90%);
+    background: var(--map-ground);
     font-weight: 700;
     font-size: 13px;
     line-height: 1.4;
+    font-variant-numeric: tabular-nums;
     white-space: nowrap;
     pointer-events: none;
   }

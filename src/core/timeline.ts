@@ -1,9 +1,9 @@
 import { Kind } from './types.ts';
-import type { Log, Span } from './types.ts';
+import type { Log, PlotPoint, Span } from './types.ts';
 
 /** 再生と標高グラフの時間軸。 */
 export interface Timeline {
-  /** 各点の再生位置(秒)。点の間隔は最大 6 秒として進めるので、長い休憩でも止まらない。 */
+  /** 各点の再生位置(秒)。動いている間は実時間と同じ。止まっている間は縮めるので、長い休憩でも止まらない。 */
   play: number[];
   playEnd: number;
   /** 各点の経過時間(秒)。日と日の間は詰める。 */
@@ -20,6 +20,19 @@ export interface Head {
   z: number;
 }
 
+/** 止まっている間の、点の間隔の上限(秒) */
+const STOP_STEP = 6;
+/** これより遅ければ、止まっているとみなす(m/s) */
+const STOP_SPEED = 1;
+
+/** 点 a から次の点 b までに進める再生位置(秒) */
+function playStep(a: PlotPoint, b: PlotPoint): number {
+  const dt = b.t - a.t;
+  if (a.k === Kind.dayBreak) return 1;
+  if (a.k === Kind.lift || a.k === Kind.down) return dt;
+  return Math.hypot(b.x - a.x, b.y - a.y) > dt * STOP_SPEED ? dt : Math.min(dt, STOP_STEP);
+}
+
 export function buildTimeline({ points }: Log): Timeline {
   let duration = 0;
   for (let i = 1; i < points.length; i++) {
@@ -30,7 +43,7 @@ export function buildTimeline({ points }: Log): Timeline {
   for (let i = 1; i < points.length; i++) {
     const dt = points[i].t - points[i - 1].t;
     const isBreak = points[i - 1].k === Kind.dayBreak;
-    play.push(play[i - 1] + (isBreak ? 1 : Math.min(dt, 6)));
+    play.push(play[i - 1] + playStep(points[i - 1], points[i]));
     elapsed.push(elapsed[i - 1] + (isBreak ? duration * 0.03 : dt));
   }
   const end = points.length - 1;
@@ -61,6 +74,14 @@ export function headAt({ points }: Log, { play }: Timeline, u: number): Head {
     y: p.y + (q.y - p.y) * f,
     z: p.z + (q.z - p.z) * f,
   };
+}
+
+/** 再生位置 u での時刻。縮めた停止の間も、実際の時刻に直す。日と日の間では、前の日の最後の時刻にする。 */
+export function timeAt({ points }: Log, { play }: Timeline, u: number): number {
+  const a = lowerIndex(points.length, (i) => play[i], u);
+  const f = Math.min(1, (u - play[a]) / (play[a + 1] - play[a] || 1));
+  if (f < 1 && points[a].k === Kind.dayBreak) return points[a].t;
+  return points[a].t + (points[a + 1].t - points[a].t) * f;
 }
 
 /** 徒歩・待ちの区間と、それが属する group(1 から。無ければ 0)。 */

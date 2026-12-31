@@ -1,15 +1,16 @@
 <script setup lang="ts">
   import { computed, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue';
   import { dateKey, Kind, type Log, type Timeline } from '@/core/index.ts';
-  import { clock, integer, shortDate } from '@/lib/format.ts';
+  import { clock, hms, integer, shortDate } from '@/lib/format.ts';
   import { useFullscreen } from '@/lib/fullscreen.ts';
   import { type Playback, RATES } from '@/state/playback.ts';
+  import MapSettings from './MapSettings.vue';
   import MapView from './MapView.vue';
   import PlayerIcon from './PlayerIcon.vue';
   import SeekBar from './SeekBar.vue';
 
   const props = defineProps<{ log: Log; timeline: Timeline; playback: Playback }>();
-  const { position, group, playing, rate, speed, full, head, toggle, seek, skip } = props.playback;
+  const { position, group, playing, rate, full, head, travel, toggle, seek, skip } = props.playback;
 
   const player = useTemplateRef('player');
   const flat = ref(false);
@@ -19,9 +20,8 @@
   // ---- 表示する値 ----
   const isTrip = computed(() => props.log.kind === 'trip');
   const point = computed(() => props.log.points[head.value.index]);
-  const timeOf = (t: number) => (isTrip.value ? `${shortDate(dateKey(t))} ${clock(t)}` : clock(t));
-  const now = computed(() => timeOf(point.value.t));
-  const end = computed(() => timeOf(props.log.points[props.log.points.length - 1].t));
+  const now = computed(() => hms(position.value));
+  const end = computed(() => hms(props.timeline.playEnd));
   const selected = computed(() => {
     const g = props.log.groups[group.value - 1];
     if (!g) return null;
@@ -30,6 +30,7 @@
   });
   const resting = computed(() => props.log.stays.some((s) => s.index === head.value.index));
   const state = computed(() => {
+    if (travel.value) return '-';
     switch (point.value.k) {
       case Kind.lift:
         return 'リフト乗車中';
@@ -42,6 +43,10 @@
     }
   });
   // 桁数が変わっても単位の位置が動かないように、空白で幅をそろえる(標高は桁区切りを含めて 5 文字)。
+  const dateText = computed(() => {
+    const { t } = point.value;
+    return `${shortDate(dateKey(t)).padStart(5)} ${clock(t).padStart(5)}`;
+  });
   const speedText = computed(() =>
     String(resting.value ? 0 : Math.round(point.value.v)).padStart(3)
   );
@@ -49,7 +54,9 @@
 
   // ---- 操作の表示。再生中にしばらく触らなければ隠す。 ----
   const awake = ref(true);
-  const menu = ref(false);
+  /** 開いている欄 */
+  const menu = ref<'' | 'rate' | 'settings'>('');
+  const toggleMenu = (name: 'rate' | 'settings') => (menu.value = menu.value === name ? '' : name);
   const idle = computed(() => playing.value && !awake.value && !menu.value);
   let timer = 0;
   function sleep() {
@@ -73,7 +80,7 @@
 
   /** マウスでは再生と一時停止を切り替える。指では、再生中に隠れた操作を出し入れする。 */
   function onTap(e: PointerEvent) {
-    if (menu.value) menu.value = false;
+    if (menu.value) menu.value = '';
     else if (e.pointerType === 'mouse') toggle();
     else if (playing.value && awake.value) sleep();
     else wake();
@@ -81,7 +88,7 @@
 
   function setRate(r: number) {
     rate.value = r;
-    menu.value = false;
+    menu.value = '';
   }
 
   function onKey(e: KeyboardEvent) {
@@ -90,14 +97,16 @@
     const target = e.target as HTMLElement;
     // ボタンの上の空白キーは、そのボタンを押す操作に使う。
     if (e.key === ' ' && target.closest('button')) return;
-    const step = speed.value * 3;
+    // 設定の欄では、キーをその部品の操作に使う。
+    if (target.closest('.settings') && e.key !== 'Escape') return;
+    const step = rate.value * 3;
     const actions: Record<string, () => void> = {
       ' ': toggle,
       k: toggle,
       ArrowLeft: () => seek(position.value - step),
       ArrowRight: () => seek(position.value + step),
       f: toggleFullscreen,
-      Escape: () => (menu.value = false),
+      Escape: () => (menu.value = ''),
     };
     const action = actions[e.key];
     if (!action) return;
@@ -127,27 +136,33 @@
       @tap="onTap"
     />
 
-    <p v-if="!full" class="live now">
-      <span>状態: {{ state }}</span>
-      <span
-        >速度: <b>{{ speedText }}</b> km/h</span
-      >
-      <span
-        >標高: <b>{{ heightText }}</b> m</span
-      >
-    </p>
-    <p v-else-if="selected" class="live">
-      <span>
-        {{ selected.label }} <b class="num">{{ integer(selected.length) }}</b> m
-      </span>
-      <span>
-        標高差 <b class="num">{{ integer(selected.drop) }}</b> m
-      </span>
-      <span>
-        最高 <b class="num">{{ selected.maxSpeed.toFixed(1) }}</b> km/h
-      </span>
-    </p>
+    <div class="corner">
+      <p class="live now">
+        <span
+          >日時: <b>{{ dateText }}</b></span
+        >
+        <span
+          >速度: <b>{{ speedText }}</b> km/h</span
+        >
+        <span
+          >標高: <b>{{ heightText }}</b> m</span
+        >
+        <span>状態: {{ state }}</span>
+      </p>
+      <p v-if="full && selected" class="live">
+        <span>
+          {{ selected.label }} <b class="num">{{ integer(selected.length) }}</b> m
+        </span>
+        <span>
+          標高差 <b class="num">{{ integer(selected.drop) }}</b> m
+        </span>
+        <span>
+          最高 <b class="num">{{ selected.maxSpeed.toFixed(1) }}</b> km/h
+        </span>
+      </p>
+    </div>
 
+    <MapSettings v-if="menu === 'settings'" class="panel" />
     <div class="bar">
       <SeekBar :log="log" :timeline="timeline" :playback="playback" :label="now" />
       <div class="row">
@@ -169,26 +184,35 @@
         </span>
         <div class="rate">
           <button
-            :aria-expanded="menu"
+            :aria-expanded="menu === 'rate'"
             aria-haspopup="true"
-            :aria-label="`再生速度 ${rate}倍`"
-            @click="menu = !menu"
+            :aria-label="`再生速度 実時間の${rate}倍`"
+            @click="toggleMenu('rate')"
           >
-            {{ rate }}×
+            x{{ rate }}
           </button>
-          <div v-if="menu" class="menu" role="group" aria-label="再生速度">
+          <div
+            v-if="menu === 'rate'"
+            class="menu"
+            role="group"
+            aria-label="再生速度(実時間に対する倍率)"
+          >
             <button
               v-for="r in [...RATES].reverse()"
               :key="r"
               :aria-pressed="r === rate"
               @click="setRate(r)"
             >
-              {{ r }}×
+              x{{ r }}
             </button>
           </div>
         </div>
-        <button :aria-label="flat ? '立体で見る' : '真上から見る'" @click="flat = !flat">
-          {{ flat ? '立体' : '真上' }}
+        <button
+          :aria-expanded="menu === 'settings'"
+          aria-label="地図の表示の設定"
+          @click="toggleMenu('settings')"
+        >
+          <PlayerIcon name="settings" />
         </button>
         <button
           :aria-label="expanded ? '全画面をやめる' : '地図を全画面にする'"
@@ -208,7 +232,8 @@
     max-height: max(420px, 86svh);
     overflow: hidden;
     border-radius: 14px;
-    background: linear-gradient(#0f2fae, #0b2590);
+    background: linear-gradient(var(--map-sky), var(--map-ground));
+    color: var(--on-map);
     user-select: none;
     -webkit-user-select: none;
   }
@@ -226,20 +251,27 @@
     z-index: 10;
     height: 100dvh;
   }
-  .live {
+  .corner {
     position: absolute;
     left: 12px;
     top: 12px;
-    max-width: calc(100% - 84px);
+    max-width: calc(100% - 92px);
+    display: grid;
+    justify-items: start;
+    gap: 6px;
+    pointer-events: none;
+  }
+  .live {
     display: flex;
     flex-wrap: wrap;
     align-items: baseline;
     gap: 0 14px;
     padding: 4px 12px;
     border-radius: 8px;
-    background: rgb(5 14 56 / 72%);
+    border: 1px solid var(--outline);
+    background: var(--surface);
+    color: var(--on-surface);
     font-size: 14px;
-    pointer-events: none;
   }
   .live b {
     font-size: 22px;
@@ -252,14 +284,14 @@
   }
   .now b {
     font-family: ui-monospace, Menlo, Consolas, monospace;
-    font-size: 18px;
+    font-size: 16px;
     white-space: pre;
   }
   .bar {
     position: absolute;
     inset: auto 0 0;
     padding: 34px 8px max(6px, env(safe-area-inset-bottom));
-    background: linear-gradient(transparent, rgb(5 14 56 / 88%) 62%);
+    background: linear-gradient(transparent, var(--map-scrim) 62%);
     transition: opacity 0.25s;
     /* 上の余白では、下の地図を触れるようにする。 */
     pointer-events: none;
@@ -276,6 +308,10 @@
   .idle .bar:not(:has(:focus-visible)) > * {
     pointer-events: none;
   }
+  /* 縮尺は、シークバーが消えたら、画面の下の端まで下げる。 */
+  .idle:not(:has(.bar :focus-visible)) :deep(.scale) {
+    transform: translateY(78px);
+  }
   .row {
     display: flex;
     align-items: center;
@@ -287,10 +323,13 @@
     min-width: 44px;
     height: 44px;
     padding: 0 8px;
-    background: none;
+    border-color: transparent;
+    background-color: transparent;
+    color: inherit;
   }
-  .row button:hover {
-    background: rgb(255 255 255 / 16%);
+  .row > button:focus-visible,
+  .rate > button:focus-visible {
+    outline-color: var(--map-accent);
   }
   .row button:focus-visible {
     outline-offset: -3px;
@@ -308,7 +347,7 @@
     white-space: nowrap;
   }
   .end {
-    color: var(--ice);
+    color: var(--on-map-muted);
   }
   .rate {
     position: relative;
@@ -317,16 +356,34 @@
     position: absolute;
     right: 0;
     bottom: 48px;
+    z-index: 1;
     display: grid;
     padding: 4px;
+    border: 1px solid var(--outline);
     border-radius: 10px;
-    background: rgb(5 14 56 / 94%);
+    background: var(--surface);
+    color: var(--on-surface);
   }
-  .menu button {
+  .panel {
+    position: absolute;
+    right: 8px;
+    bottom: calc(84px + max(6px, env(safe-area-inset-bottom)));
+    /* 低い画面では、欄の中を送れるようにする。 */
+    max-height: calc(100% - 100px);
+    z-index: 1;
+    overflow-y: auto;
+    border: 1px solid var(--outline);
+    border-radius: 10px;
+    background: var(--surface);
+    color: var(--on-surface);
+  }
+  .rate .menu button {
     min-width: 76px;
   }
   .menu button[aria-pressed='true'] {
-    background: var(--hot);
+    border-color: var(--primary);
+    background-color: var(--primary-container);
+    color: var(--on-primary-container);
   }
   @media (max-width: 600px) {
     .player:not(.expanded) {
@@ -336,8 +393,13 @@
     .bar {
       padding-inline: 4px;
     }
-    .end {
-      display: none;
+    .row button {
+      min-width: 38px;
+      padding: 0 5px;
+    }
+    .time {
+      padding-left: 4px;
+      font-size: 13px;
     }
     .live {
       font-size: 13px;

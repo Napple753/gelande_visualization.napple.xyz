@@ -3,13 +3,15 @@ import type { RiddenLift } from '@/courses/lifts.ts';
 import type { Place } from '@/courses/overlay.ts';
 import type { Terrain } from '@/terrain/terrain.ts';
 import type { Frame } from './SnowScene.ts';
-import { BAR, COLOR, FAST } from './style.ts';
+import { ROAD_EDGE, type RoadLayer } from './roadLines.ts';
+import { BAR, COLOR, FAST, type Widths } from './style.ts';
 
 export interface PlanSource {
   terrain: Terrain;
   log: Log;
   /** 雪面の絵。北が上で、terrain の範囲と一致する。 */
   art: HTMLCanvasElement;
+  roads: RoadLayer[];
   ridden: RiddenLift[];
   others: [Place, Place][];
 }
@@ -21,7 +23,12 @@ export interface PlanView {
   panY: number;
 }
 
-export type PlanFrame = Pick<Frame, 'head' | 'full' | 'group'> & { view: PlanView };
+export type PlanFrame = Pick<Frame, 'head' | 'full' | 'group'> & {
+  view: PlanView;
+  widths: Widths;
+  /** 道路を出す */
+  roads: boolean;
+};
 
 type GroupSpan = Span & { group: number };
 
@@ -29,6 +36,8 @@ type GroupSpan = Span & { group: number };
 export class PlanMap {
   private readonly ctx: CanvasRenderingContext2D;
   private readonly source: PlanSource;
+  /** 道路の線(m)。source.roads と同じ順。 */
+  private readonly roads: Path2D[];
   private readonly walks: GroupSpan[];
   private readonly runs: GroupSpan[];
   private readonly middle: Place;
@@ -43,6 +52,13 @@ export class PlanMap {
     this.ctx = canvas.getContext('2d')!;
     this.source = source;
     const { log, terrain: t } = source;
+    this.roads = source.roads.map(({ lines }) => {
+      const path = new Path2D();
+      for (const line of lines) {
+        line.forEach(({ x, y }, i) => (i ? path.lineTo(x, y) : path.moveTo(x, y)));
+      }
+      return path;
+    });
     this.walks = walkSpans(log);
     this.runs = [
       ...log.groups.flatMap((g, i) => g.parts.map(({ a, b }) => ({ a, b, group: i + 1 }))),
@@ -91,9 +107,10 @@ export class PlanMap {
     ];
   }
 
-  project(place: Place): { x: number; y: number } | null {
+  /** 画面上の位置(px)。画面の外にもなる。 */
+  project(place: Place): { x: number; y: number } {
     const [x, y] = this.toScreen(place);
-    return x < 0 || y < 0 || x > this.width || y > this.height ? null : { x, y };
+    return { x, y };
   }
 
   /** 全体(日を絞ったときは、その日の範囲)を見せる。再生中も追わず、動かすのは見る人の操作だけにする。 */
@@ -103,6 +120,23 @@ export class PlanMap {
     this.center = { x: center.x + view.panX, y: center.y + view.panY };
     const fit = Math.min(this.width / (t.x1 - t.x0), (this.height - BAR) / (t.y1 - t.y0));
     this.scale = fit * view.zoom * zoom;
+  }
+
+  /** 道路を、縁取りを付けた線で描く。 */
+  private drawRoads() {
+    const { ctx, scale } = this;
+    const [x, y] = this.toScreen({ x: 0, y: 0 });
+    ctx.save();
+    // 線を m の座標のまま描く。太さも m に直して渡す。
+    ctx.transform(scale, 0, 0, -scale, x, y);
+    const width = ({ meters, pixels }: { meters: number; pixels: number }) =>
+      Math.max(meters, pixels / scale);
+    const { roads } = this.source;
+    roads.forEach((l, i) =>
+      this.stroke(this.roads[i], width(l) + width(ROAD_EDGE), COLOR.roadEdge)
+    );
+    roads.forEach((l, i) => this.stroke(this.roads[i], width(l), l.color));
+    ctx.restore();
   }
 
   private stroke(path: Path2D, width: number, color: string) {
@@ -125,7 +159,9 @@ export class PlanMap {
     const [left, top] = this.toScreen({ x: t.x0, y: t.y1 });
     ctx.drawImage(art, left, top, (t.x1 - t.x0) * this.scale, (t.y1 - t.y0) * this.scale);
 
-    const { head, full, group } = frame;
+    if (frame.roads) this.drawRoads();
+
+    const { head, full, group, widths } = frame;
     const last = full ? points.length - 1 : head.index;
     const shown = (s: GroupSpan) => !group || s.group === group;
     /** a から b までの線を、再生した所まで足す。 */
@@ -149,10 +185,10 @@ export class PlanMap {
 
     const walk = new Path2D();
     for (const s of this.walks) if (shown(s)) trace(walk, s.a, s.b);
-    this.stroke(walk, 2, COLOR.walk);
+    this.stroke(walk, 2 * widths.run, COLOR.walk);
     const rides = new Path2D();
     for (const r of log.rides) if (shown(r)) trace(rides, r.a, r.b);
-    this.stroke(rides, 2.5, COLOR.lift);
+    this.stroke(rides, 2.5 * widths.lift, COLOR.lift);
 
     const slow = new Path2D();
     const fast = new Path2D();
@@ -167,10 +203,10 @@ export class PlanMap {
         i = j;
       }
     }
-    this.stroke(slow, 4, COLOR.run);
-    this.stroke(fast, 4, COLOR.fast);
+    this.stroke(slow, 4 * widths.run, COLOR.run);
+    this.stroke(fast, 4 * widths.run, COLOR.fast);
 
-    ctx.fillStyle = COLOR.station;
+    ctx.fillStyle = COLOR.otherTower;
     for (const { ends } of ridden) {
       for (const end of ends) {
         const [x, y] = this.toScreen(end);
@@ -182,32 +218,9 @@ export class PlanMap {
       for (const { index } of log.stays) {
         if (index > last || points[index].k === Kind.dayBreak) continue;
         ctx.beginPath();
-        ctx.arc(...this.toScreen(points[index]), 5, 0, Math.PI * 2);
+        ctx.arc(...this.toScreen(points[index]), 5 * Math.max(1, widths.run), 0, Math.PI * 2);
         ctx.fill();
       }
     }
-    this.drawScale();
-  }
-
-  /** 縮尺と、北の向き */
-  private drawScale() {
-    const { ctx } = this;
-    const max = this.toMeters(110);
-    const unit = 10 ** Math.floor(Math.log10(max));
-    const length = ([5, 2].find((n) => n * unit <= max) ?? 1) * unit;
-    const width = length * this.scale;
-    // 再生の操作に重ならない高さに置く。
-    const y = this.height - BAR - 34;
-    const text = `${length >= 1000 ? `${length / 1000} km` : `${length} m`}  北が上`;
-    ctx.font = '700 13px "Zen Kaku Gothic New", sans-serif';
-    ctx.fillStyle = 'rgb(10 26 92 / 80%)';
-    ctx.fillRect(16, y - 24, Math.max(width, ctx.measureText(text).width) + 20, 34);
-    ctx.fillStyle = ctx.strokeStyle = '#fff';
-    ctx.lineWidth = 2;
-    ctx.fillText(text, 26, y - 8);
-    ctx.beginPath();
-    ctx.moveTo(26, y);
-    ctx.lineTo(26 + width, y);
-    ctx.stroke();
   }
 }
