@@ -9,7 +9,7 @@
   import SeekBar from './SeekBar.vue';
 
   const props = defineProps<{ log: Log; timeline: Timeline; playback: Playback }>();
-  const { position, group, playing, rate, full, head, toggle, seek, skip } = props.playback;
+  const { position, group, playing, rate, full, head, travel, toggle, seek, skip } = props.playback;
 
   const player = useTemplateRef('player');
   const flat = ref(false);
@@ -29,6 +29,7 @@
   });
   const resting = computed(() => props.log.stays.some((s) => s.index === head.value.index));
   const state = computed(() => {
+    if (travel.value) return '-';
     switch (point.value.k) {
       case Kind.lift:
         return 'リフト乗車中';

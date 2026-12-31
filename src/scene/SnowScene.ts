@@ -27,6 +27,7 @@ import { forest, tube, TUBE_INDICES } from './meshes.ts';
 import type { PlanSource } from './PlanMap.ts';
 import { paintSnow } from './snow.ts';
 import { BAR, COLOR, FAST, PITCH } from './style.ts';
+import { travelCamera } from './travel.ts';
 
 /** 高さの強調 */
 const EXAGGERATION = 1.3;
@@ -50,6 +51,8 @@ export interface Frame {
   follow: boolean;
   /** 再生速度(実時間に対する倍率) */
   rate: number;
+  /** 次の日の場所への移動。進みは 0〜1。 */
+  travel: { progress: number } | null;
   /** カメラを少しずつ動かす */
   smooth: boolean;
   view: View;
@@ -76,6 +79,8 @@ export class SnowScene {
   private readonly focus: { center: Vector3; zoom: number }[];
   private readonly target: Vector3;
   private targetZoom = 1;
+  /** 次の日の場所へ移り始めたときのカメラ */
+  private departure: { center: Vector3; zoom: number } | null = null;
   /** 線や印の大きさの倍率 */
   private readonly big: number;
   private readonly renderer: WebGLRenderer;
@@ -311,7 +316,7 @@ export class SnowScene {
     this.renderer.setSize(width, height, false);
   }
 
-  render({ head, full, group, follow, rate, smooth, view }: Frame) {
+  render({ head, full, group, follow, rate, travel, smooth, view }: Frame) {
     if (!this.width || !this.height) return;
     for (const { a, b, group: g, geometry, meshes } of this.lines) {
       const shown = full ? b - a : Math.max(0, Math.min(b - a, head.index - a));
@@ -321,13 +326,25 @@ export class SnowScene {
     for (const { mesh, index } of this.stays)
       mesh.visible = !group && (full || head.index >= index);
 
+    if (!travel) this.departure = null;
     const { span } = this.terrain;
     const focus = group ? this.focus[group - 1] : undefined;
+    /** 現在位置を追うときの拡大率 */
+    const near = Math.max(1.6, span / 1100);
     const goal = follow
-      ? { center: this.headPosition(head), zoom: Math.max(1.6, span / 1100) }
+      ? { center: this.headPosition(head), zoom: near }
       : (focus ?? { center: this.middle, zoom: 1 });
     // 途中で一時停止したときは、カメラを今の場所に留める。
-    if (follow || full || !smooth) {
+    if (travel && smooth) {
+      this.departure ??= { center: this.target.clone(), zoom: this.targetZoom };
+      const { center, zoom } = this.departure;
+      const arrival = this.headPosition(head);
+      // 見る人が拡大していても、両方の場所が見えるまで引く。
+      const wide = Math.max(0.7, span / (center.distanceTo(arrival) * 1.9)) / view.zoom;
+      const camera = travelCamera(travel.progress, { from: zoom, wide, to: near });
+      this.target.lerpVectors(center, arrival, camera.shift);
+      this.targetZoom = camera.zoom;
+    } else if (follow || full || !smooth) {
       // 速く再生するときは、現在位置が画面の外に出ないように、その分だけ速く追う。
       const f = follow && smooth ? 1 - 0.95 ** Math.max(1, rate / 100) : 1;
       this.target.lerp(goal.center, f);

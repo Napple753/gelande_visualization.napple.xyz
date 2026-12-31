@@ -1,7 +1,7 @@
 import { effectScope, ref } from 'vue';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { analyse, buildTimeline, type Log } from '@/core/index.ts';
-import { Skier } from '@/core/simulate.ts';
+import { analyse, buildTimeline, combineDays, type Log } from '@/core/index.ts';
+import { Skier, START } from '@/core/simulate.ts';
 import { usePlayback } from './playback.ts';
 
 const log: Log = analyse(new Skier().wait(1).lift().run().lift().run().lift().run().points);
@@ -86,4 +86,43 @@ test('再生の前は最初の位置、終わりまで再生した後は最後�
   expect(p.group.value).toBe(2);
   expect(p.position.value).toBeGreaterThan(start);
   expect(p.position.value).toBeLessThanOrEqual(end);
+});
+
+test('日をまたぐときは、時間を止めて 3 秒かけて次の日へ移る', () => {
+  const day = (start: number) => analyse(new Skier({ start }).lift().run().points);
+  const trip = combineDays([
+    { date: '2026-01-10', log: day(START) },
+    { date: '2026-01-11', log: day(START + 86400) },
+  ]);
+  const { play } = buildTimeline(trip);
+  const next = trip.groups[1].start;
+  const p = scope.run(() => usePlayback(ref<Log>(trip), ref(buildTimeline(trip))))!;
+  p.rate.value = 500;
+  p.toggle();
+  p.seek(play[next - 1] - 1);
+  vi.advanceTimersByTime(100);
+  expect(p.travel.value).not.toBeNull();
+  expect(p.position.value).toBe(play[next]);
+
+  // 途中で止めると移動も止まり、続きから動く。
+  vi.advanceTimersByTime(1400);
+  p.toggle();
+  const half = p.travel.value!.progress;
+  expect(half).toBeCloseTo(0.5, 1);
+  vi.advanceTimersByTime(5000);
+  expect(p.travel.value!.progress).toBe(half);
+  p.toggle();
+  vi.advanceTimersByTime(1000);
+  expect(p.position.value).toBe(play[next]);
+  vi.advanceTimersByTime(700);
+  expect(p.travel.value).toBeNull();
+  expect(p.position.value).toBeGreaterThan(play[next]);
+
+  // 自分で位置を変えたときは、待たずに移る。
+  p.seek(play[next - 1] - 1);
+  vi.advanceTimersByTime(100);
+  expect(p.travel.value).not.toBeNull();
+  p.seek(play[next] + 5);
+  expect(p.travel.value).toBeNull();
+  p.toggle();
 });

@@ -1,5 +1,5 @@
-import { computed, onScopeDispose, ref, type Ref, watch } from 'vue';
-import { headAt, type Log, type Timeline } from '@/core/index.ts';
+import { computed, onScopeDispose, ref, type Ref, shallowRef, watch } from 'vue';
+import { headAt, Kind, type Log, type Timeline } from '@/core/index.ts';
 
 /** 端末の「視差効果を減らす」設定。カメラの追従と自動回転を止める。 */
 export const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -13,6 +13,15 @@ export interface Chapter {
   end: number;
 }
 
+/** 次の日の場所への移動。その間、再生位置は次の日の始まりで待つ。 */
+export interface Travel {
+  /** 0〜1 */
+  progress: number;
+}
+
+/** 次の日の場所へ移るのにかける時間(秒)。再生速度によらない。 */
+const TRAVEL_TIME = 3;
+
 /** 再生位置と、1 本(全体表示では 1 日)ごとの絞り込み。 */
 export function usePlayback(log: Ref<Log>, timeline: Ref<Timeline>) {
   const position = ref(0);
@@ -24,6 +33,7 @@ export function usePlayback(log: Ref<Log>, timeline: Ref<Timeline>) {
   const rate = ref(100);
   /** シークバーをつまんでいる間は、再生を進めない。 */
   const scrubbing = ref(false);
+  const travel = shallowRef<Travel | null>(null);
   let last = 0;
   let frame = 0;
 
@@ -39,6 +49,13 @@ export function usePlayback(log: Ref<Log>, timeline: Ref<Timeline>) {
     return starts.map((start, i) => ({ start, end: starts[i + 1] ?? playEnd }));
   });
 
+  /** 次の日がある、各日の最後の点 */
+  const dayEnds = computed(() =>
+    log.value.points.flatMap(({ k }, i) =>
+      k === Kind.dayBreak && i < log.value.points.length - 1 ? [i] : []
+    )
+  );
+
   function pause() {
     playing.value = false;
     cancelAnimationFrame(frame);
@@ -53,7 +70,21 @@ export function usePlayback(log: Ref<Log>, timeline: Ref<Timeline>) {
     }
     const { groups } = log.value;
     const { playEnd, play } = timeline.value;
+    if (travel.value) {
+      const progress = travel.value.progress + dt / TRAVEL_TIME;
+      travel.value = progress < 1 ? { progress } : null;
+      frame = requestAnimationFrame(tick);
+      return;
+    }
+    const before = position.value;
     position.value += dt * rate.value;
+    const from = dayEnds.value.find((i) => before < play[i + 1] && position.value >= play[i]);
+    if (from !== undefined && !group.value) {
+      position.value = play[from + 1];
+      travel.value = { progress: 0 };
+      frame = requestAnimationFrame(tick);
+      return;
+    }
     const end = group.value ? play[groups[group.value - 1].parts.at(-1)!.b] : playEnd;
     if (position.value >= end) {
       position.value = end;
@@ -84,6 +115,7 @@ export function usePlayback(log: Ref<Log>, timeline: Ref<Timeline>) {
     // 絞り込んだ範囲の外へ移ったら、絞り込みを解く。
     if (chapter && (v < chapter.start || v > chapter.end)) group.value = 0;
     whole.value = false;
+    travel.value = null;
     position.value = Math.max(0, Math.min(timeline.value.playEnd, v));
   }
 
@@ -102,6 +134,7 @@ export function usePlayback(log: Ref<Log>, timeline: Ref<Timeline>) {
     pause();
     group.value = n;
     whole.value = true;
+    travel.value = null;
     rewind();
   }
 
@@ -114,6 +147,7 @@ export function usePlayback(log: Ref<Log>, timeline: Ref<Timeline>) {
     playing,
     rate,
     scrubbing,
+    travel,
     chapters,
     full,
     head,

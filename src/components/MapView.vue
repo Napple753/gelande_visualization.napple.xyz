@@ -157,16 +157,23 @@
   function draw() {
     const s = scene.value;
     if (!s) return;
-    const { head, full, group, playing, rate } = props.playback;
+    const { head, full, group, playing, rate, travel } = props.playback;
     const shown = { head: head.value, full: full.value, group: group.value };
     if (flat.value && plan) plan.render({ ...shown, view: planView });
     else
-      s.render({ ...shown, follow: playing.value && !calm, rate: rate.value, smooth: !calm, view });
+      s.render({
+        ...shown,
+        follow: playing.value && !calm,
+        rate: rate.value,
+        travel: travel.value,
+        smooth: !calm,
+        view,
+      });
     const shownMap = flat.value && plan ? plan : s;
     scale.value = scaleOf((pixels) => shownMap.toMeters(pixels));
     north.value = flat.value ? 0 : view.yaw;
     placeTags(s);
-    marker.value = full.value ? null : toScreen(s, s.headPosition(head.value));
+    marker.value = full.value || travel.value ? null : toScreen(s, s.headPosition(head.value));
   }
 
   function resize() {
@@ -261,8 +268,8 @@
   // 書体は使う文字が出てから読み込まれ、ラベルの大きさが変わる。読み込むたびに置き直す。
   onMounted(() => document.fonts?.addEventListener('loadingdone', draw));
   onBeforeUnmount(() => document.fonts?.removeEventListener('loadingdone', draw));
-  const { position, playing, group } = props.playback;
-  watch([position, playing, group], ([p, , g], [old, , oldGroup]) => {
+  const { position, playing, group, travel } = props.playback;
+  watch([position, playing, group, travel], ([p, , g], [old, , oldGroup]) => {
     if (g !== oldGroup) resetPlan();
     if (playing.value && !calm && !flat.value) {
       // 再生中は、1 秒に 0.06 rad ずつゆっくり回す。
