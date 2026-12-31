@@ -21,6 +21,7 @@ import { loadCourses } from '@/courses/load.ts';
 import { resortName } from '@/courses/overlay.ts';
 import { subsetCourses } from '@/courses/subset.ts';
 import { shortDate } from '@/lib/format.ts';
+import type { DisplaySettings } from './display.ts';
 import { getName, getStops, overrideStorage, setName, setStops } from '@/lib/storage.ts';
 import {
   embed,
@@ -250,7 +251,7 @@ export function createSkiLog() {
    * 今の状態を、1 つの HTML にする。スキー場にいた時間の点だけを入れる。
    * missing は、読み込めずに入れられなかった地形の数。
    */
-  async function exportHtml() {
+  async function exportHtml(display: DisplaySettings) {
     // スキー場から外れた点の位置(宿など)が原点や地形の範囲から分からないように、作り直して入れる。
     const all = new Map(
       [...days.value].map(([date, d]) => [
@@ -282,6 +283,7 @@ export function createSkiLog() {
       points: [],
       terrains: Object.fromEntries(found.map(([k, t]) => [k, packTerrain(t)])),
       courses: data && subsetCourses(data, boxes),
+      display,
     };
     for (const [date, d] of all) {
       const { points, lat0, lon0 } = d.log;

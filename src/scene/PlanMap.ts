@@ -3,7 +3,7 @@ import type { RiddenLift } from '@/courses/lifts.ts';
 import type { Place } from '@/courses/overlay.ts';
 import type { Terrain } from '@/terrain/terrain.ts';
 import type { Frame } from './SnowScene.ts';
-import { BAR, COLOR, FAST } from './style.ts';
+import { BAR, COLOR, FAST, type Widths } from './style.ts';
 
 export interface PlanSource {
   terrain: Terrain;
@@ -21,7 +21,10 @@ export interface PlanView {
   panY: number;
 }
 
-export type PlanFrame = Pick<Frame, 'head' | 'full' | 'group'> & { view: PlanView };
+export type PlanFrame = Pick<Frame, 'head' | 'full' | 'group'> & {
+  view: PlanView;
+  widths: Widths;
+};
 
 type GroupSpan = Span & { group: number };
 
@@ -126,7 +129,7 @@ export class PlanMap {
     const [left, top] = this.toScreen({ x: t.x0, y: t.y1 });
     ctx.drawImage(art, left, top, (t.x1 - t.x0) * this.scale, (t.y1 - t.y0) * this.scale);
 
-    const { head, full, group } = frame;
+    const { head, full, group, widths } = frame;
     const last = full ? points.length - 1 : head.index;
     const shown = (s: GroupSpan) => !group || s.group === group;
     /** a から b までの線を、再生した所まで足す。 */
@@ -150,10 +153,10 @@ export class PlanMap {
 
     const walk = new Path2D();
     for (const s of this.walks) if (shown(s)) trace(walk, s.a, s.b);
-    this.stroke(walk, 2, COLOR.walk);
+    this.stroke(walk, 2 * widths.run, COLOR.walk);
     const rides = new Path2D();
     for (const r of log.rides) if (shown(r)) trace(rides, r.a, r.b);
-    this.stroke(rides, 2.5, COLOR.lift);
+    this.stroke(rides, 2.5 * widths.lift, COLOR.lift);
 
     const slow = new Path2D();
     const fast = new Path2D();
@@ -168,8 +171,8 @@ export class PlanMap {
         i = j;
       }
     }
-    this.stroke(slow, 4, COLOR.run);
-    this.stroke(fast, 4, COLOR.fast);
+    this.stroke(slow, 4 * widths.run, COLOR.run);
+    this.stroke(fast, 4 * widths.run, COLOR.fast);
 
     ctx.fillStyle = COLOR.station;
     for (const { ends } of ridden) {
@@ -183,7 +186,7 @@ export class PlanMap {
       for (const { index } of log.stays) {
         if (index > last || points[index].k === Kind.dayBreak) continue;
         ctx.beginPath();
-        ctx.arc(...this.toScreen(points[index]), 5, 0, Math.PI * 2);
+        ctx.arc(...this.toScreen(points[index]), 5 * Math.max(1, widths.run), 0, Math.PI * 2);
         ctx.fill();
       }
     }

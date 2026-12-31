@@ -3,9 +3,11 @@
   import { download } from '@/lib/download.ts';
   import { integer } from '@/lib/format.ts';
   import { isSavedPage } from '@/saved/template.ts';
+  import { useDisplay } from '@/state/display.ts';
   import { ALL, useSkiLog } from '@/state/skiLog.ts';
 
   const { key, log, exportGpx, exportHtml } = useSkiLog();
+  const display = useDisplay();
   // 保存したページには、スキー場にいた時間の点しか入っていない。
   const saved = isSavedPage();
   const skiAreaOnly = ref(true);
@@ -22,7 +24,7 @@
     saving.value = true;
     message.value = '保存用のページを作っています…';
     try {
-      const { fileName, html, missing } = await exportHtml();
+      const { fileName, html, missing } = await exportHtml(display.settings);
       download(fileName, 'text/html', html);
       message.value = `ページを保存しました。${missing ? '一部の地形は取得できず、入っていません。開いたときに取得し直します。' : ''}`;
     } catch (e) {

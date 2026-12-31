@@ -4,6 +4,7 @@
   import { clock, hms, integer, shortDate } from '@/lib/format.ts';
   import { useFullscreen } from '@/lib/fullscreen.ts';
   import { type Playback, RATES } from '@/state/playback.ts';
+  import MapSettings from './MapSettings.vue';
   import MapView from './MapView.vue';
   import PlayerIcon from './PlayerIcon.vue';
   import SeekBar from './SeekBar.vue';
@@ -53,7 +54,9 @@
 
   // ---- 操作の表示。再生中にしばらく触らなければ隠す。 ----
   const awake = ref(true);
-  const menu = ref(false);
+  /** 開いている欄 */
+  const menu = ref<'' | 'rate' | 'settings'>('');
+  const toggleMenu = (name: 'rate' | 'settings') => (menu.value = menu.value === name ? '' : name);
   const idle = computed(() => playing.value && !awake.value && !menu.value);
   let timer = 0;
   function sleep() {
@@ -77,7 +80,7 @@
 
   /** マウスでは再生と一時停止を切り替える。指では、再生中に隠れた操作を出し入れする。 */
   function onTap(e: PointerEvent) {
-    if (menu.value) menu.value = false;
+    if (menu.value) menu.value = '';
     else if (e.pointerType === 'mouse') toggle();
     else if (playing.value && awake.value) sleep();
     else wake();
@@ -85,7 +88,7 @@
 
   function setRate(r: number) {
     rate.value = r;
-    menu.value = false;
+    menu.value = '';
   }
 
   function onKey(e: KeyboardEvent) {
@@ -94,6 +97,8 @@
     const target = e.target as HTMLElement;
     // ボタンの上の空白キーは、そのボタンを押す操作に使う。
     if (e.key === ' ' && target.closest('button')) return;
+    // 設定の欄では、キーをその部品の操作に使う。
+    if (target.closest('.settings') && e.key !== 'Escape') return;
     const step = rate.value * 3;
     const actions: Record<string, () => void> = {
       ' ': toggle,
@@ -101,7 +106,7 @@
       ArrowLeft: () => seek(position.value - step),
       ArrowRight: () => seek(position.value + step),
       f: toggleFullscreen,
-      Escape: () => (menu.value = false),
+      Escape: () => (menu.value = ''),
     };
     const action = actions[e.key];
     if (!action) return;
@@ -157,6 +162,7 @@
       </p>
     </div>
 
+    <MapSettings v-if="menu === 'settings'" class="panel" />
     <div class="bar">
       <SeekBar :log="log" :timeline="timeline" :playback="playback" :label="now" />
       <div class="row">
@@ -178,14 +184,19 @@
         </span>
         <div class="rate">
           <button
-            :aria-expanded="menu"
+            :aria-expanded="menu === 'rate'"
             aria-haspopup="true"
             :aria-label="`再生速度 実時間の${rate}倍`"
-            @click="menu = !menu"
+            @click="toggleMenu('rate')"
           >
             x{{ rate }}
           </button>
-          <div v-if="menu" class="menu" role="group" aria-label="再生速度(実時間に対する倍率)">
+          <div
+            v-if="menu === 'rate'"
+            class="menu"
+            role="group"
+            aria-label="再生速度(実時間に対する倍率)"
+          >
             <button
               v-for="r in [...RATES].reverse()"
               :key="r"
@@ -196,6 +207,13 @@
             </button>
           </div>
         </div>
+        <button
+          :aria-expanded="menu === 'settings'"
+          aria-label="地図の表示の設定"
+          @click="toggleMenu('settings')"
+        >
+          <PlayerIcon name="settings" />
+        </button>
         <button
           :aria-label="expanded ? '全画面をやめる' : '地図を全画面にする'"
           @click="toggleFullscreen"
@@ -339,6 +357,17 @@
     border-radius: 10px;
     background: rgb(5 14 56 / 94%);
   }
+  .panel {
+    position: absolute;
+    right: 8px;
+    bottom: calc(84px + max(6px, env(safe-area-inset-bottom)));
+    /* 低い画面では、欄の中を送れるようにする。 */
+    max-height: calc(100% - 100px);
+    z-index: 1;
+    overflow-y: auto;
+    border-radius: 10px;
+    background: rgb(5 14 56 / 94%);
+  }
   .menu button {
     min-width: 76px;
   }
@@ -352,6 +381,10 @@
     }
     .bar {
       padding-inline: 4px;
+    }
+    .row button {
+      min-width: 38px;
+      padding: 0 5px;
     }
     .time {
       padding-left: 4px;

@@ -47,3 +47,20 @@ export function getStops(date: string): TimeRange[] {
 
 export const setStops = (date: string, stops: TimeRange[]) =>
   write(`stop:${date}`, stops.length ? JSON.stringify(stops) : '');
+
+/** 地図の見た目の設定。中身の検査は読む側で行う。 */
+export function readDisplay(): unknown {
+  try {
+    return JSON.parse(localStorage.getItem('display') ?? 'null');
+  } catch {
+    return null;
+  }
+}
+
+export function writeDisplay(value: object) {
+  try {
+    localStorage.setItem('display', JSON.stringify(value));
+  } catch {
+    // 保存できなくても、このページを開いている間は使える。
+  }
+}

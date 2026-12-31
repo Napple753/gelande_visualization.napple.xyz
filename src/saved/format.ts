@@ -1,6 +1,7 @@
 // HTML で保存するページに埋め込むデータの形式。
 import type { TimeRange, TrackPoint } from '@/core/index.ts';
 import type { CourseData } from '@/courses/format.ts';
+import type { DisplaySettings } from '@/state/display.ts';
 import type { Terrain } from '@/terrain/terrain.ts';
 
 export interface SavedDay {
@@ -21,6 +22,8 @@ export interface SavedData {
   points: [t: number, lat: number, lon: number, z: number][];
   terrains: Record<string, SavedTerrain>;
   courses: CourseData | null;
+  /** 保存したときの、地図の見た目 */
+  display: DisplaySettings;
 }
 
 /** h は、標高に 500 m を足した 0.1 m 単位の整数(16 bit)の列を base64 にしたもの。 */

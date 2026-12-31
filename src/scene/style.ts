@@ -4,6 +4,12 @@ export const FAST = 40;
 /** 地図の下に重なる、再生の操作の高さ(px) */
 export const BAR = 84;
 
+/** 線の太さの倍率。徒歩の線と休憩の印は run に合わせる。 */
+export interface Widths {
+  run: number;
+  lift: number;
+}
+
 /** 立体の図で、カメラが見下ろす角度(rad) */
 export const PITCH = 0.52;
 

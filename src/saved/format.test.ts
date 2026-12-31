@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest';
+import { DEFAULTS } from '@/state/display.ts';
 import { embed, packTerrain, type SavedData, unpackTerrain } from './format.ts';
 
 const data = (name: string): SavedData => ({
@@ -9,6 +10,7 @@ const data = (name: string): SavedData => ({
   points: [],
   terrains: {},
   courses: null,
+  display: DEFAULTS,
 });
 const template =
   '<head><script type="application/json" id="saved">null</script></head><script>app()</script>';

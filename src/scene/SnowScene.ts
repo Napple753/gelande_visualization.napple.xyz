@@ -23,10 +23,10 @@ import { type Head, Kind, type Log, type PlotPoint, walkSpans } from '@/core/ind
 import { liftsToDraw } from '@/courses/lifts.ts';
 import { type CourseOverlay, type Place, roadLabels } from '@/courses/overlay.ts';
 import { sampleGrid, type Terrain } from '@/terrain/terrain.ts';
-import { forest, tube, TUBE_INDICES } from './meshes.ts';
+import { forest, tube, TUBE_INDICES, tubePositions } from './meshes.ts';
 import type { PlanSource } from './PlanMap.ts';
-import { paintSnow } from './snow.ts';
-import { BAR, COLOR, FAST, PITCH } from './style.ts';
+import { paintSnow, type SnowArt } from './snow.ts';
+import { BAR, COLOR, FAST, PITCH, type Widths } from './style.ts';
 import { travelCamera } from './travel.ts';
 
 /** 高さの強調 */
@@ -64,6 +64,10 @@ interface Line {
   group: number;
   geometry: BufferGeometry;
   meshes: Mesh[];
+  /** 太さを変えるときに使う、中心の線・元の半径・種類 */
+  path: Vector3[];
+  radius: number;
+  kind: keyof Widths;
 }
 
 const flat = (o: MeshBasicMaterialParameters) => new MeshBasicMaterial(o);
@@ -75,6 +79,9 @@ export class SnowScene {
   private readonly stays: { mesh: Mesh; index: number }[] = [];
   /** 2 次元の図を作る材料 */
   readonly plan: PlanSource;
+  private readonly art: SnowArt;
+  private readonly ground: CanvasTexture;
+  private widths: Widths = { run: 1, lift: 1 };
   private readonly middle: Vector3;
   private readonly focus: { center: Vector3; zoom: number }[];
   private readonly target: Vector3;
@@ -109,7 +116,9 @@ export class SnowScene {
       span < 8000 ? Math.max(0.75, (span / 1900) ** 0.6) : 2.37 * (span / 8000) ** 0.9);
     const thick = (compact ? 1.7 : 1.15) * big;
 
-    const art = this.addGround(courses, compact ? 7500 : 11000, Math.sqrt(big));
+    const { art, map } = this.addGround(courses, compact ? 7500 : 11000, Math.sqrt(big));
+    this.art = art;
+    this.ground = map;
     this.addTracks(thick);
     const { ridden, others } = liftsToDraw(log, courses);
     for (const { ends, name, groups } of ridden) {
@@ -119,7 +128,7 @@ export class SnowScene {
       if (name) this.liftNames.push({ name, position, groups });
     }
     for (const ends of others) this.addLift(ends, big, false);
-    this.plan = { terrain, log, art, ridden, others };
+    this.plan = { terrain, log, art: art.canvas, ridden, others };
     this.roadNames = roadLabels(courses?.roads ?? [], terrain).map(({ name, place }) => ({
       name,
       position: this.place(place, 0),
@@ -157,6 +166,22 @@ export class SnowScene {
       center: this.place({ x: (x0 + x1) / 2, y: (y0 + y1) / 2 }, 0),
       zoom: Math.max(1, this.terrain.span / size),
     };
+  }
+
+  /** 雪面の道路を出すかを変える。 */
+  showRoads(visible: boolean) {
+    this.art.showRoads(visible);
+    this.ground.needsUpdate = true;
+  }
+
+  /** 線の太さを変える。 */
+  setWidths(widths: Widths) {
+    for (const { path, radius, kind, geometry } of this.lines) {
+      if (widths[kind] === this.widths[kind]) continue;
+      geometry.setAttribute('position', tubePositions(path, radius * widths[kind]));
+    }
+    for (const { mesh } of this.stays) mesh.scale.setScalar(Math.max(1, widths.run));
+    this.widths = { ...widths };
   }
 
   /** 地面と木を置き、雪面の絵を返す。 */
@@ -216,7 +241,7 @@ export class SnowScene {
         treeScale
       )
     );
-    return art.canvas;
+    return { art, map };
   }
 
   private addTracks(thick: number) {
@@ -227,11 +252,14 @@ export class SnowScene {
       a: number,
       b: number,
       group: number,
-      radius: number,
+      kind: keyof Widths,
+      size: number,
       color: (i: number) => string
     ) => {
       if (b <= a) return;
-      const geometry = tube(path.slice(a, b + 1), radius * thick, color);
+      const line = path.slice(a, b + 1);
+      const radius = size * thick;
+      const geometry = tube(line, radius, color);
       const solid = new Mesh(geometry, flat({ vertexColors: true, side: DoubleSide }));
       // 地形の陰に隠れた部分を、半透明で透かす。
       const ghost = new Mesh(
@@ -246,15 +274,15 @@ export class SnowScene {
       );
       ghost.renderOrder = 2;
       this.scene.add(solid, ghost);
-      this.lines.push({ a, b, group, geometry, meshes: [solid, ghost] });
+      this.lines.push({ a, b, group, geometry, meshes: [solid, ghost], path: line, radius, kind });
     };
     const addRun = (a: number, b: number, group: number) =>
-      add(a, b, group, 5, (i) =>
+      add(a, b, group, 'run', 5, (i) =>
         points[Math.min(a + i, b - 1)].v >= FAST ? COLOR.fast : COLOR.run
       );
 
-    for (const s of walkSpans(this.log)) add(s.a, s.b, s.group, 2.4, () => COLOR.walk);
-    for (const r of rides) add(r.a, r.b, r.group, 2.6, () => COLOR.lift);
+    for (const s of walkSpans(this.log)) add(s.a, s.b, s.group, 'run', 2.4, () => COLOR.walk);
+    for (const r of rides) add(r.a, r.b, r.group, 'lift', 2.6, () => COLOR.lift);
     groups.forEach((g, i) => g.parts.forEach((p) => addRun(p.a, p.b, i + 1)));
     for (const p of extra) addRun(p.a, p.b, 0);
     for (const { index } of stays) {

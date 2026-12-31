@@ -16,13 +16,32 @@ export const TUBE_INDICES = SIDES * 6;
 
 /** 点の列に沿った管。色は点ごとに決める。 */
 export function tube(points: Vector3[], radius: number, color: (i: number) => string) {
-  const position: number[] = [];
   const colors: number[] = [];
   const index: number[] = [];
+  const c = new Color();
+  points.forEach((_, i) => {
+    c.set(color(i));
+    for (let k = 0; k < SIDES; k++) {
+      colors.push(c.r, c.g, c.b);
+      if (!i) continue;
+      const a = (i - 1) * SIDES + k;
+      const b = (i - 1) * SIDES + ((k + 1) % SIDES);
+      index.push(a, b, a + SIDES, b, b + SIDES, a + SIDES);
+    }
+  });
+  const g = new BufferGeometry();
+  g.setAttribute('position', tubePositions(points, radius));
+  g.setAttribute('color', new Float32BufferAttribute(colors, 3));
+  g.setIndex(index);
+  return g;
+}
+
+/** 管の表面の頂点。太さを変えるときは、これだけを作り直す。 */
+export function tubePositions(points: Vector3[], radius: number) {
+  const position: number[] = [];
   const dir = new Vector3();
   const side = new Vector3();
   const up = new Vector3();
-  const c = new Color();
   points.forEach((p, i) => {
     dir.copy(points[Math.min(i + 1, points.length - 1)]).sub(points[Math.max(i - 1, 0)]);
     if (dir.lengthSq() < 1e-6) dir.set(1, 0, 0);
@@ -31,7 +50,6 @@ export function tube(points: Vector3[], radius: number, color: (i: number) => st
     if (side.lengthSq() < 1e-6) side.set(1, 0, 0);
     side.normalize();
     up.copy(side).cross(dir);
-    c.set(color(i));
     for (let k = 0; k < SIDES; k++) {
       const angle = (k / SIDES) * Math.PI * 2;
       const s = Math.cos(angle) * radius;
@@ -41,18 +59,9 @@ export function tube(points: Vector3[], radius: number, color: (i: number) => st
         p.y + side.y * s + up.y * u,
         p.z + side.z * s + up.z * u
       );
-      colors.push(c.r, c.g, c.b);
-      if (!i) continue;
-      const a = (i - 1) * SIDES + k;
-      const b = (i - 1) * SIDES + ((k + 1) % SIDES);
-      index.push(a, b, a + SIDES, b, b + SIDES, a + SIDES);
     }
   });
-  const g = new BufferGeometry();
-  g.setAttribute('position', new Float32BufferAttribute(position, 3));
-  g.setAttribute('color', new Float32BufferAttribute(colors, 3));
-  g.setIndex(index);
-  return g;
+  return new Float32BufferAttribute(position, 3);
 }
 
 function treeGeometry() {

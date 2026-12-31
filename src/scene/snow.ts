@@ -10,6 +10,8 @@ const PIXELS = 1400;
 export interface SnowArt {
   /** 雪面に貼る絵 */
   canvas: HTMLCanvasElement;
+  /** 絵に道路を描くかを変える。 */
+  showRoads: (visible: boolean) => void;
   /** 木を置く場所。装飾で、実際の位置ではない。 */
   trees: [x: number, y: number][];
 }
@@ -170,7 +172,13 @@ export function paintSnow(
 
   const roads = newCanvas().getContext('2d', { willReadFrequently: true })!;
   paintRoads(roads, courses?.roads ?? [], t, scale);
-  ctx.drawImage(roads.canvas, 0, 0);
+  const base = newCanvas();
+  base.getContext('2d')!.drawImage(canvas, 0, 0);
+  const showRoads = (visible: boolean) => {
+    ctx.drawImage(base, 0, 0);
+    if (visible) ctx.drawImage(roads.canvas, 0, 0);
+  };
+  showRoads(true);
   // 道路の上には木を置かない。
   const paved = roads.getImageData(0, 0, w, h).data;
   for (let i = 0; i < course.length; i++) if (paved[4 * i + 3]) course[i] = 1;
@@ -198,5 +206,5 @@ export function paintSnow(
     used.add(key);
     trees.push([x, y]);
   }
-  return { canvas, trees };
+  return { canvas, showRoads, trees };
 }

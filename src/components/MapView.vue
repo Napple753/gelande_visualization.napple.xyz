@@ -1,6 +1,14 @@
 <script setup lang="ts">
   import type { Vector3, WebGLRenderer } from 'three';
-  import { onBeforeUnmount, onMounted, ref, shallowRef, useTemplateRef, watch } from 'vue';
+  import {
+    computed,
+    onBeforeUnmount,
+    onMounted,
+    ref,
+    shallowRef,
+    useTemplateRef,
+    watch,
+  } from 'vue';
   import type { Log } from '@/core/index.ts';
   import { integer, shortDate } from '@/lib/format.ts';
   import { loadCourses } from '@/courses/load.ts';
@@ -9,6 +17,7 @@
   import { PITCH } from '@/scene/style.ts';
   import type { SnowScene, View } from '@/scene/SnowScene.ts';
   import { messageOf } from '@/state/messages.ts';
+  import { useDisplay } from '@/state/display.ts';
   import { type Playback, reducedMotion } from '@/state/playback.ts';
   import { useSkiLog } from '@/state/skiLog.ts';
   import type { Terrain } from '@/terrain/terrain.ts';
@@ -20,6 +29,12 @@
   /** なぞらずに、地図を軽く押した */
   const emit = defineEmits<{ tap: [e: PointerEvent] }>();
   const { viewId, key, nameOf, terrainOf } = useSkiLog();
+
+  const display = useDisplay();
+  const widths = computed(() => ({
+    run: display.settings.runWidth,
+    lift: display.settings.liftWidth,
+  }));
 
   const box = useTemplateRef('box');
   const canvas = useTemplateRef('canvas');
@@ -59,13 +74,13 @@
   const tags = shallowRef<Tag[]>([]);
 
   const buildTags = (): Tag[] => [
-    ...pointTags(),
-    ...(scene.value?.liftNames ?? []).map(({ name, ...rest }) => ({
+    ...(display.settings.pointNames ? pointTags() : []),
+    ...((display.settings.liftNames && scene.value?.liftNames) || []).map(({ name, ...rest }) => ({
       text: name,
       kind: 'lift' as const,
       ...rest,
     })),
-    ...(scene.value?.roadNames ?? []).map(({ name, position }) => ({
+    ...((display.settings.roadNames && scene.value?.roadNames) || []).map(({ name, position }) => ({
       text: name,
       kind: 'road' as const,
       position,
@@ -159,7 +174,7 @@
     if (!s) return;
     const { head, full, group, playing, rate, travel } = props.playback;
     const shown = { head: head.value, full: full.value, group: group.value };
-    if (flat.value && plan) plan.render({ ...shown, view: planView });
+    if (flat.value && plan) plan.render({ ...shown, view: planView, widths: widths.value });
     else
       s.render({
         ...shown,
@@ -198,6 +213,8 @@
       courses && buildOverlay(courses, props.log, terrain),
       innerWidth < 600
     );
+    scene.value.setWidths(widths.value);
+    if (!display.settings.roads) scene.value.showRoads(false);
     plan = new PlanMap(planCanvas.value!, scene.value.plan);
     resize();
   }
@@ -258,6 +275,9 @@
     () => [
       scene.value,
       props.log,
+      display.settings.pointNames,
+      display.settings.liftNames,
+      display.settings.roadNames,
       ...props.log.groups.map((g) => ('date' in g ? nameOf(g.date) : '')),
     ],
     () => (tags.value = buildTags()),
@@ -285,6 +305,17 @@
     draw();
   }
   watch(flat, draw);
+  watch(widths, (w) => {
+    scene.value?.setWidths(w);
+    draw();
+  });
+  watch(
+    () => display.settings.roads,
+    (visible) => {
+      scene.value?.showRoads(visible);
+      draw();
+    }
+  );
 
   /** なぞっている指やマウスの、前回の位置 */
   let drag: { x: number; y: number } | null = null;

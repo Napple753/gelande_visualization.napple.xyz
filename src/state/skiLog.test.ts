@@ -1,3 +1,4 @@
+import { DEFAULTS } from './display.ts';
 import { afterEach, expect, test, vi } from 'vitest';
 import { writeGpx } from '@/core/index.ts';
 import { Skier } from '@/core/simulate.ts';
@@ -40,7 +41,7 @@ test('停止の指定で宿がスキー場の外になったら、保存する�
   expect(before.summary.lifts).toBe(3);
   expect(store.addStop(date, [from, day.t])).toBe(true);
   expect(store.log.value!.summary.lifts).toBe(2);
-  const saved = read((await store.exportHtml()).html);
+  const saved = read((await store.exportHtml(DEFAULTS)).html);
 
   // 宿は、斜面の下(36.5, 138.5)から南と東へ 1500 m の所にある。
   expect(before.lat0).toBeLessThan(36.49);
