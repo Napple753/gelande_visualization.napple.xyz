@@ -1,9 +1,12 @@
 import { mount } from '@vue/test-utils';
+import { createPinia } from 'pinia';
 import { beforeEach, expect, test } from 'vitest';
 import ThemeSelect from '@/components/ThemeSelect.vue';
 import { applyTheme } from './theme.ts';
 
 const root = document.documentElement;
+/** ページを開き直した状態にする。 */
+const open = () => mount(ThemeSelect, { global: { plugins: [createPinia()] } });
 beforeEach(() => {
   localStorage.clear();
   applyTheme('auto');
@@ -12,13 +15,13 @@ beforeEach(() => {
 });
 
 test('選んだ配色は、開き直しても残る', async () => {
-  const a = mount(ThemeSelect);
+  const a = open();
   expect(a.get('select').element.value).toBe('auto');
   await a.get('select').setValue('dark');
   expect(root.dataset.theme).toBe('dark');
   a.unmount();
 
-  const b = mount(ThemeSelect);
+  const b = open();
   expect(b.get('select').element.value).toBe('dark');
   await b.get('select').setValue('auto');
   expect(root.dataset.theme).toBeUndefined();
@@ -34,5 +37,5 @@ test('ブラウザーの枠の色は、選んだ配色の方だけを効かせ�
 
 test('壊れた値は自動として扱う', () => {
   localStorage.setItem('theme', 'blue');
-  expect(mount(ThemeSelect).get('select').element.value).toBe('auto');
+  expect(open().get('select').element.value).toBe('auto');
 });

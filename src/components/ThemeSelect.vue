@@ -1,13 +1,13 @@
 <script setup lang="ts">
   import { THEMES, useTheme } from '@/state/theme.ts';
 
-  const theme = useTheme();
+  const store = useTheme();
 </script>
 
 <template>
   <label>
     配色:
-    <select v-model="theme">
+    <select v-model="store.theme">
       <option v-for="t in THEMES" :key="t.value" :value="t.value">{{ t.label }}</option>
     </select>
   </label>

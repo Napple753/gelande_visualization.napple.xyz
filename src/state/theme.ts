@@ -1,3 +1,4 @@
+import { defineStore } from 'pinia';
 import { ref, watchEffect } from 'vue';
 import { readTheme, writeTheme } from '@/lib/storage.ts';
 import { isSavedPage } from '@/saved/template.ts';
@@ -25,12 +26,12 @@ export function applyTheme(theme: Theme) {
 }
 
 /** 配色の選択。保存したページでは、変えても端末に残さない。 */
-export function useTheme() {
+export const useTheme = defineStore('theme', () => {
   const saved = isSavedPage();
   const theme = ref<Theme>(saved ? 'auto' : parseTheme(readTheme()));
   watchEffect(() => {
     applyTheme(theme.value);
     if (!saved) writeTheme(theme.value);
   });
-  return theme;
-}
+  return { theme };
+});
