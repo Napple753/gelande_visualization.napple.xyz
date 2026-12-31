@@ -72,3 +72,7 @@ export const writeTheme = (theme: string) => write('theme', theme);
 /** アプリとして追加する案内に答えたか。 */
 export const isInstallAnswered = () => read('installAnswered') !== '';
 export const setInstallAnswered = () => write('installAnswered', '1');
+
+/** 利用状況の計測を止めたか。 */
+export const isAnalyticsOff = () => read('analyticsOff') !== '';
+export const setAnalyticsOff = (off: boolean) => write('analyticsOff', off ? '1' : '');

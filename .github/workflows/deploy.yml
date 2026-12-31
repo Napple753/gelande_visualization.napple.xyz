@@ -1,6 +1,6 @@
 # main への push(プルリクエストのマージ)でビルドし、Cloudflare Workers の静的アセットとして本番に公開する。
 # 配信先の設定は wrangler.jsonc。
-# 必要な secrets: CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID
+# 必要な secrets: CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID, GA_MEASUREMENT_ID
 name: deploy
 
 on:
@@ -38,8 +38,15 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      # 測定 ID が無くても公開はできるが、計測されないことに気づけるようにする。
       - name: Build
-        run: pnpm run build
+        env:
+          VITE_GA_MEASUREMENT_ID: ${{ secrets.GA_MEASUREMENT_ID }}
+        run: |
+          if [ -z "$VITE_GA_MEASUREMENT_ID" ]; then
+            echo "::warning::GA_MEASUREMENT_ID is not set. Analytics is disabled in this build."
+          fi
+          pnpm run build
 
       # 上限を超えるファイルがあると wrangler のアップロードが途中で失敗するため、先に分かりやすく止める。
       - name: Check asset size limit (25 MiB per file)

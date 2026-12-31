@@ -4,6 +4,7 @@
   import { isSavedPage } from '@/saved/template.ts';
   import { usePlayback } from '@/state/playback.ts';
   import { ALL, useSkiLog } from '@/state/skiLog.ts';
+  import AnalyticsNotice from './AnalyticsNotice.vue';
   import BrandLogo from './BrandLogo.vue';
   import ElevationSection from './ElevationSection.vue';
   import FilePanel from './FilePanel.vue';
@@ -124,6 +125,7 @@
       <p>
         GPXの中身は外部へ送りません。地形を作るときに標高タイルを読み込むため、おおよその場所が国土地理院に伝わります。
       </p>
+      <AnalyticsNotice v-if="!saved" />
       <p><a :href="licenses">使用しているライブラリと書体のライセンス</a></p>
       <p><RepositoryLink /></p>
     </footer>
@@ -226,7 +228,7 @@
   footer p {
     max-width: 60em;
   }
-  footer p + p {
+  footer > * + * {
     margin-top: 10px;
   }
 </style>

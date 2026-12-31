@@ -1,5 +1,6 @@
 import { computed, onScopeDispose, ref, type Ref, shallowRef, watch } from 'vue';
 import { headAt, Kind, type Log, type Timeline } from '@/core/index.ts';
+import { track } from '@/lib/analytics.ts';
 
 /** 端末の「視差効果を減らす」設定。カメラの追従と自動回転を止める。 */
 export const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -102,7 +103,10 @@ export function usePlayback(log: Ref<Log>, timeline: Ref<Timeline>) {
 
   function toggle() {
     if (playing.value) return pause();
-    if (full.value) rewind();
+    if (full.value) {
+      rewind();
+      track('play_start');
+    }
     whole.value = false;
     playing.value = true;
     last = performance.now();

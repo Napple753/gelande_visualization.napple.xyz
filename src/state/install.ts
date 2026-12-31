@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia';
 import { ref } from 'vue';
+import { track } from '@/lib/analytics.ts';
 import { isInstallAnswered, setInstallAnswered } from '@/lib/storage.ts';
 import { isSavedPage } from '@/saved/template.ts';
 
@@ -41,7 +42,10 @@ export const useInstall = defineStore('install', () => {
       event = e as InstallEvent;
       show();
     });
-    addEventListener('appinstalled', answer);
+    addEventListener('appinstalled', () => {
+      answer();
+      track('app_install');
+    });
   }
 
   /** 地図が画面に出た。 */

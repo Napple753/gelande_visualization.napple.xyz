@@ -20,6 +20,7 @@ import type { CourseData } from '@/courses/format.ts';
 import { loadCourses } from '@/courses/load.ts';
 import { resortName } from '@/courses/overlay.ts';
 import { subsetCourses } from '@/courses/subset.ts';
+import { track } from '@/lib/analytics.ts';
 import { shortDate } from '@/lib/format.ts';
 import type { DisplaySettings } from './display.ts';
 import { getName, getStops, overrideStorage, setName, setStops } from '@/lib/storage.ts';
@@ -34,7 +35,7 @@ import {
 } from '@/saved/format.ts';
 import { loadTemplate } from '@/saved/template.ts';
 import { fillElevation, loadTerrain, type Terrain, terrainArea } from '@/terrain/terrain.ts';
-import { messageOf, NoTrackError } from './messages.ts';
+import { codeOf, messageOf, NoTrackError } from './messages.ts';
 
 /** 全体表示の key。日ごとの表示では日付(YYYY-MM-DD)。 */
 export const ALL = 'all';
@@ -161,6 +162,7 @@ export function createSkiLog() {
     const sources = [...list];
     if (!sources.length || busy.value) return;
     busy.value = true;
+    const mode = add ? 'add' : 'new';
     useCourses();
     error.value = notice.value = '';
     try {
@@ -178,7 +180,9 @@ export function createSkiLog() {
         skippedNotice(skipped),
         empty.length ? `${empty.join('、')} には時刻つきの軌跡がありませんでした。` : '',
       ].join('');
+      track('gpx_open', { mode, result: 'ok' });
     } catch (e) {
+      track('gpx_open', { mode, result: 'error', reason: codeOf(e) ?? 'other' });
       const message = messageOf(e);
       if (log.value) notice.value = message;
       else error.value = message;

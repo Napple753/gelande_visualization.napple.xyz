@@ -1,11 +1,13 @@
 import { DEFAULTS } from './display.ts';
 import { afterEach, expect, test, vi } from 'vitest';
+import { track } from '@/lib/analytics.ts';
 import { writeGpx } from '@/core/index.ts';
 import { Skier } from '@/core/simulate.ts';
 import type { SavedData } from '@/saved/format.ts';
 import { loadTerrain } from '@/terrain/terrain.ts';
 import { createSkiLog } from './skiLog.ts';
 
+vi.mock('@/lib/analytics.ts', () => ({ track: vi.fn() }));
 vi.mock('@/saved/template.ts', () => ({
   loadTemplate: async () => '<script type="application/json" id="saved">null</script>',
 }));
@@ -21,7 +23,10 @@ vi.mock('@/terrain/terrain.ts', async (original) => {
   }));
   return { ...real, loadTerrain };
 });
-afterEach(() => localStorage.clear());
+afterEach(() => {
+  localStorage.clear();
+  vi.mocked(track).mockClear();
+});
 
 const read = (html: string) => JSON.parse(html.match(/id="saved">(.*)<\/script>/)![1]) as SavedData;
 
@@ -51,4 +56,17 @@ test('停止の指定で宿がスキー場の外になったら、保存する�
   const { y0 } = saved.terrains[date];
   expect(saved.days[date].origin.lat0 + y0 / 111320).toBeGreaterThan(36.49);
   expect(loadTerrain).toHaveBeenCalledTimes(2);
+});
+
+test('読み込みの計測では、成否と失敗の種類だけを送る', async () => {
+  const day = new Skier().wait(2).lift().run().wait(1).lift().run();
+  const gpx = (text: string) => ({ name: '秘密.gpx', text: async () => text }) as File;
+  const store = createSkiLog();
+  await store.open([gpx(writeGpx([{ name: '', points: day.points }]))], false);
+  await store.open([gpx('<gpx></gpx>')], true);
+  // 引数のすべてを比べ、ファイル名・日付・位置が混ざらないことを確かめる。
+  expect(vi.mocked(track).mock.calls).toEqual([
+    ['gpx_open', { mode: 'new', result: 'ok' }],
+    ['gpx_open', { mode: 'add', result: 'error', reason: 'none' }],
+  ]);
 });
