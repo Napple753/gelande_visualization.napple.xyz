@@ -5,12 +5,23 @@
 </script>
 
 <template>
-  <select v-model="theme" aria-label="画面の配色">
-    <option v-for="t in THEMES" :key="t.value" :value="t.value">{{ t.label }}</option>
-  </select>
+  <label>
+    配色:
+    <select v-model="theme">
+      <option v-for="t in THEMES" :key="t.value" :value="t.value">{{ t.label }}</option>
+    </select>
+  </label>
 </template>
 
 <style scoped>
+  label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: fit-content;
+    color: var(--on-surface-muted);
+    font-size: 14px;
+  }
   select {
     min-height: 44px;
     padding: 0 10px;

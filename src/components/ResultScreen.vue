@@ -134,7 +134,6 @@
     color: var(--on-surface-muted);
   }
   .theme {
-    display: block;
     margin: 0 0 8px auto;
   }
   header .alert {
