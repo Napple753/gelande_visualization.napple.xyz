@@ -153,6 +153,8 @@
   .tip {
     position: absolute;
     bottom: 32px;
+    /* 縮尺より手前に出す。 */
+    z-index: 1;
     transform: translateX(-50%);
     padding: 3px 8px;
     border-radius: 4px;
