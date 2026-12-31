@@ -69,25 +69,35 @@ export interface SnowColors {
   dark: number[];
   bright: number[];
   snow: number[];
+  water: string;
+  /** 駐車場。無ければ塗らない。 */
+  parking?: string;
 }
-const VIVID: SnowColors = { dark: [66, 94, 170], bright: [196, 212, 243], snow: [186, 205, 250] };
+const VIVID: SnowColors = {
+  dark: [66, 94, 170],
+  bright: [196, 212, 243],
+  snow: [186, 205, 250],
+  water: '#58b4cf',
+  parking: '#9a9ca6',
+};
 /** 上に載せるものを見せるための、淡い色 */
 export const PALE: SnowColors = {
   dark: [168, 198, 234],
   bright: [212, 229, 249],
   snow: [240, 246, 255],
+  water: '#8fcadb',
 };
 
 /** 木を避ける、道路の両側を合わせた幅(m) */
 const CLEARING = 14;
 
-/** 雪面の絵を描く。軌跡の周りとリフト線下を、コースとして白くする。登録されたコースとリフトも加える。 */
+/** 雪面の絵を描く。軌跡の周りとリフト線下を、コースとして白くする。登録されたコースとリフトも加え、湖と駐車場を塗る。 */
 export function paintSnow(
   t: Terrain,
   log: Log,
   courses: CourseOverlay | null,
   maxTrees: number,
-  { dark, bright, snow }: SnowColors = VIVID
+  { dark, bright, snow, ...flat }: SnowColors = VIVID
 ): SnowArt {
   const scale = PIXELS / t.span;
   const w = Math.round((t.x1 - t.x0) * scale);
@@ -156,6 +166,22 @@ export function paintSnow(
     to.drawImage(from, -sx / 2, -sy / 2, nx * sx, ny * sy);
   };
 
+  /** 囲みの中を塗る。重なった所は抜く。 */
+  const fillAreas = (to: CanvasRenderingContext2D, areas: { x: number; y: number }[][][] = []) => {
+    for (const rings of areas) {
+      to.beginPath();
+      for (const ring of rings) {
+        ring.forEach((p, i) => {
+          const [x, y] = [(p.x - t.x0) * scale, (t.y1 - p.y) * scale];
+          if (i) to.lineTo(x, y);
+          else to.moveTo(x, y);
+        });
+        to.closePath();
+      }
+      to.fill('evenodd');
+    }
+  };
+
   function light(azimuth: number) {
     const size = Math.hypot(1, LIGHT_RISE);
     const [lx, ly, lz] = [Math.sin(azimuth) / size, -Math.cos(azimuth) / size, LIGHT_RISE / size];
@@ -177,6 +203,13 @@ export function paintSnow(
     layer.drawImage(stencil, 0, 0);
     spread(ctx, forest.c);
     ctx.drawImage(layer.canvas, 0, 0);
+    // 平らな所なので、陰影は付けない。
+    ctx.fillStyle = flat.water;
+    fillAreas(ctx, courses?.water);
+    if (flat.parking) {
+      ctx.fillStyle = flat.parking;
+      fillAreas(ctx, courses?.parking);
+    }
   }
 
   // 道路は雪面とは別に描く。ここでは、上に木を置かないための印だけを付ける。
@@ -191,10 +224,12 @@ export function paintSnow(
     });
   }
   roads.stroke();
+  fillAreas(roads, courses?.water);
+  fillAreas(roads, courses?.parking);
   const paved = roads.getImageData(0, 0, w, h).data;
   for (let i = 0; i < course.length; i++) if (paved[4 * i + 3]) course[i] = 1;
 
-  // 木。コースと道路の上には置かず、標高 1900 m を超えると減らす。
+  // 木。コース・道路・湖・駐車場の上には置かず、標高 1900 m を超えると減らす。
   const next = random(7);
   const width = t.x1 - t.x0;
   const height = t.y1 - t.y0;

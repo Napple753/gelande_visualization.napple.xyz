@@ -21,6 +21,7 @@
 | `pnpm test` / `pnpm test:tools`    | アプリのテスト / `tools/` のテスト       |
 | `pnpm courses:update`              | コースとリフトのデータを取り直す(下記)   |
 | `pnpm roads:update`                | スキー場周辺の道路を取り直す(下記)       |
+| `pnpm areas:update`                | スキー場周辺の湖と駐車場を取り直す(下記) |
 | `pnpm adr:lint` / `pnpm adr:index` | ADR の検査 / 有効な ADR の一覧の表示     |
 | `scripts/cleanup-merged.sh`        | マージ済みのブランチと worktree の後始末 |
 
@@ -43,17 +44,19 @@ GA4 の管理画面で、次の設定が要る。
 - データストリームの「拡張計測機能」で、「ファイルのダウンロード」と「フォームの操作」を切る。保存するファイルの名前に、滑った日付が入るため。
 - 「カスタム定義」に、イベントスコープのディメンション `result`・`reason`・`mode` を登録する。
 
-## コース・リフト・道路のデータ
+## コース・リフト・道路・湖・駐車場のデータ
 
 [src/courses/japan.json](src/courses/japan.json) は、国内のスキー場のコース・リフト・範囲を OpenStreetMap から取り出して簡略化したもの。© OpenStreetMap contributors で、[ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) に従う。
 
 [src/courses/roads.json](src/courses/roads.json) は、同じく OpenStreetMap から取り出した、コースから約 2 km 以内の道路(市街地の細い道とトンネルを除く)。出典と利用条件も同じ。
 
-新しい登録を取り込むときは `pnpm courses:update`、続けて `pnpm roads:update` を実行し、差分を確かめてコミットする。公共の Overpass サーバーに問い合わせるので、必要なときだけ実行する。
+[src/courses/areas.json](src/courses/areas.json) は、同じ範囲の湖・池と駐車場(川、ごく狭いもの、私有や屋内の駐車場を除く)。出典と利用条件も同じ。
+
+新しい登録を取り込むときは `pnpm courses:update`、続けて `pnpm roads:update` と `pnpm areas:update` を実行し、差分を確かめてコミットする。公共の Overpass サーバーに問い合わせるので、必要なときだけ実行する。
 
 ## HTML での保存
 
-「このページをHTMLで保存」は、軌跡・地形・コース・道路を 1 つの HTML に入れ、通信なしで開けるようにする。保存したページは閲覧専用で、GPX のダウンロードだけができる。ひな形は [vite.savedPage.ts](vite.savedPage.ts) が [src/saved/main.ts](src/saved/main.ts) から作り(`dist/saved.html`)、保存するときにアプリがデータを差し込む。大きさを抑えるため、日本語の書体は入れない。
+「このページをHTMLで保存」は、軌跡・地形・コース・道路・湖・駐車場を 1 つの HTML に入れ、通信なしで開けるようにする。保存したページは閲覧専用で、GPX のダウンロードだけができる。ひな形は [vite.savedPage.ts](vite.savedPage.ts) が [src/saved/main.ts](src/saved/main.ts) から作り(`dist/saved.html`)、保存するときにアプリがデータを差し込む。大きさを抑えるため、日本語の書体は入れない。
 
 ## オフラインと更新
 

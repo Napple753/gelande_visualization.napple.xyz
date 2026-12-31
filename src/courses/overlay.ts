@@ -1,5 +1,12 @@
 import { type Log, toLat, toLon, toX, toY } from '@/core/index.ts';
-import { type CourseData, type LatLon, type Packed, type RoadLevel, unpack } from './format.ts';
+import {
+  type CourseData,
+  type LatLon,
+  type Packed,
+  type Rings,
+  type RoadLevel,
+  unpack,
+} from './format.ts';
 
 export interface Place {
   x: number;
@@ -12,12 +19,15 @@ export interface RoadLine {
   points: Place[];
 }
 
-/** 表示中の座標系に直した、周辺のコース・リフト・道路。 */
+/** 表示中の座標系に直した、周辺のコース・リフト・道路・湖・駐車場。 */
 export interface CourseOverlay {
   lifts: { name: string; ends: [Place, Place] }[];
   lines: Place[][];
   polygons: Place[][];
   roads: RoadLine[];
+  /** 囲みの線の組。重なった所は抜く。 */
+  water: Place[][][];
+  parking: Place[][][];
 }
 
 interface Area {
@@ -27,7 +37,7 @@ interface Area {
   y1: number;
 }
 
-/** area にかかるコース・道路と、両端が area に入るリフトを取り出す。無ければ null。 */
+/** area にかかるコース・道路・湖・駐車場と、両端が area に入るリフトを取り出す。無ければ null。 */
 export function buildOverlay(data: CourseData, log: Log, area: Area): CourseOverlay | null {
   const project = ([lat, lon]: LatLon): Place => ({ x: toX(log, lon), y: toY(log, lat) });
   const inside = ({ x, y }: Place) => x >= area.x0 && x <= area.x1 && y >= area.y0 && y <= area.y1;
@@ -39,7 +49,28 @@ export function buildOverlay(data: CourseData, log: Log, area: Area): CourseOver
   const roads = (data.roads ?? [])
     .map(([level, name, line]) => ({ level, name, points: unpack(line).map(project) }))
     .filter((r) => r.points.some(inside));
-  const overlay = { lifts, lines: near(data.lines), polygons: near(data.polygons), roads };
+  /** 範囲より広い湖では、岸の点が範囲に入らないこともあるので、囲む四角どうしで比べる。 */
+  const covers = (points: Place[]) => {
+    const [xs, ys] = [points.map((p) => p.x), points.map((p) => p.y)];
+    return (
+      Math.min(...xs) <= area.x1 &&
+      Math.max(...xs) >= area.x0 &&
+      Math.min(...ys) <= area.y1 &&
+      Math.max(...ys) >= area.y0
+    );
+  };
+  const nearRings = (list: Rings[] = []) =>
+    list
+      .map((rings) => rings.map((ring) => unpack(ring).map(project)))
+      .filter((rings) => rings.some(covers));
+  const overlay = {
+    lifts,
+    lines: near(data.lines),
+    polygons: near(data.polygons),
+    roads,
+    water: nearRings(data.water),
+    parking: nearRings(data.parking),
+  };
   return Object.values(overlay).some((list) => list.length) ? overlay : null;
 }
 
