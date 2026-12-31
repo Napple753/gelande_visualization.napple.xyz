@@ -307,9 +307,9 @@
   .idle .bar:not(:has(:focus-visible)) > * {
     pointer-events: none;
   }
-  /* 縮尺は、シークバーが消えたら、その位置まで下げる。 */
+  /* 縮尺は、シークバーが消えたら、画面の下の端まで下げる。 */
   .idle:not(:has(.bar :focus-visible)) :deep(.scale) {
-    transform: translateY(40px);
+    transform: translateY(78px);
   }
   .row {
     display: flex;

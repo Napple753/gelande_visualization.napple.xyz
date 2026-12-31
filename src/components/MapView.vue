@@ -486,7 +486,7 @@
     font-size: 12px;
   }
   .scale {
-    /* シークバーのすぐ上。操作が消えている間は、MapPlayer がシークバーの位置まで下げる。 */
+    /* シークバーのすぐ上。操作が消えている間は、MapPlayer が画面の下の端まで下げる。 */
     position: absolute;
     right: 12px;
     bottom: calc(84px + max(6px, env(safe-area-inset-bottom)));
