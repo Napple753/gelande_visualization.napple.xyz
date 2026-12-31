@@ -91,9 +91,10 @@ export class PlanMap {
     ];
   }
 
-  project(place: Place): { x: number; y: number } | null {
+  /** 画面上の位置(px)。画面の外にもなる。 */
+  project(place: Place): { x: number; y: number } {
     const [x, y] = this.toScreen(place);
-    return x < 0 || y < 0 || x > this.width || y > this.height ? null : { x, y };
+    return { x, y };
   }
 
   /** 全体(日を絞ったときは、その日の範囲)を見せる。再生中も追わず、動かすのは見る人の操作だけにする。 */

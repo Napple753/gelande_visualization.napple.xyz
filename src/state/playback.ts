@@ -15,7 +15,9 @@ export interface Chapter {
 
 /** 再生位置と、1 本(全体表示では 1 日)ごとの絞り込み。 */
 export function usePlayback(log: Ref<Log>, timeline: Ref<Timeline>) {
-  const position = ref(timeline.value.playEnd);
+  const position = ref(0);
+  /** 再生する前と、終わりまで再生した後。軌跡の全体を見せる。 */
+  const whole = ref(true);
   const group = ref(0);
   const playing = ref(false);
   /** 1 秒あたりに進む再生位置(秒)でもある。 */
@@ -25,7 +27,7 @@ export function usePlayback(log: Ref<Log>, timeline: Ref<Timeline>) {
   let last = 0;
   let frame = 0;
 
-  const full = computed(() => position.value >= timeline.value.playEnd);
+  const full = computed(() => whole.value || position.value >= timeline.value.playEnd);
   const head = computed(() => headAt(log.value, timeline.value, position.value));
 
   const chapters = computed<Chapter[]>(() => {
@@ -54,18 +56,23 @@ export function usePlayback(log: Ref<Log>, timeline: Ref<Timeline>) {
     position.value += dt * rate.value;
     const end = group.value ? play[groups[group.value - 1].parts.at(-1)!.b] : playEnd;
     if (position.value >= end) {
-      position.value = playEnd;
+      position.value = end;
+      whole.value = true;
       pause();
       return;
     }
     frame = requestAnimationFrame(tick);
   }
 
+  /** 見せている範囲の始まりに戻す。 */
+  function rewind() {
+    position.value = chapters.value[group.value - 1]?.start ?? 0;
+  }
+
   function toggle() {
     if (playing.value) return pause();
-    if (full.value) {
-      position.value = chapters.value[group.value - 1]?.start ?? 0;
-    }
+    if (full.value) rewind();
+    whole.value = false;
     playing.value = true;
     last = performance.now();
     frame = requestAnimationFrame(tick);
@@ -76,6 +83,7 @@ export function usePlayback(log: Ref<Log>, timeline: Ref<Timeline>) {
     const chapter = chapters.value[group.value - 1];
     // 絞り込んだ範囲の外へ移ったら、絞り込みを解く。
     if (chapter && (v < chapter.start || v > chapter.end)) group.value = 0;
+    whole.value = false;
     position.value = Math.max(0, Math.min(timeline.value.playEnd, v));
   }
 
@@ -93,7 +101,8 @@ export function usePlayback(log: Ref<Log>, timeline: Ref<Timeline>) {
   function select(n: number) {
     pause();
     group.value = n;
-    position.value = timeline.value.playEnd;
+    whole.value = true;
+    rewind();
   }
 
   watch(log, () => select(0), { flush: 'sync' });

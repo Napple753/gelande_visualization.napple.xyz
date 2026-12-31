@@ -6,7 +6,7 @@
   import { loadCourses } from '@/courses/load.ts';
   import { buildOverlay } from '@/courses/overlay.ts';
   import { PlanMap, type PlanView } from '@/scene/PlanMap.ts';
-  import { BAR, PITCH } from '@/scene/style.ts';
+  import { PITCH } from '@/scene/style.ts';
   import type { SnowScene, View } from '@/scene/SnowScene.ts';
   import { messageOf } from '@/state/messages.ts';
   import { type Playback, reducedMotion } from '@/state/playback.ts';
@@ -105,11 +105,11 @@
     return Math.atan2(x, -y) - 0.2;
   }
 
-  /** 立体の座標を、見せている図の上の位置(px)に直す。画面の外なら null。 */
+  /** 立体の座標を、見せている図の上の位置(px)に直す。カメラの後ろなら null。 */
   const toScreen = (s: SnowScene, v: Vector3) =>
     flat.value && plan ? plan.project({ x: v.x, y: -v.z }) : s.project(v);
 
-  /** ラベルを置く。重なるときは上下にずらし、引き出し線を付ける。画面の外なら隠す。 */
+  /** ラベルを置く。重なるときは上下にずらし、引き出し線を付ける。画面の端では動かさず、はみ出した分は切れる。 */
   function placeTags(s: SnowScene) {
     const placed: { x: number; y: number; w: number; h: number }[] = [];
     let path = '';
@@ -123,7 +123,7 @@
       e.style.visibility = p ? 'visible' : 'hidden';
       if (!p) return;
       const [w, h] = [e.offsetWidth, e.offsetHeight];
-      const x = Math.max(2, Math.min(box.value!.clientWidth - w - 2, p.x - w / 2));
+      const x = p.x - w / 2;
       const road = tag.kind === 'road';
       // 道路の名前は、道の上に重ねて置く。
       const y0 = road ? p.y - h / 2 : p.y - 26;
@@ -151,7 +151,7 @@
     const unit = 10 ** Math.floor(Math.log10(max));
     const length = ([5, 2].find((n) => n * unit <= max) ?? 1) * unit;
     const text = length >= 1000 ? `${length / 1000} km` : `${length} m`;
-    return { text: flat.value ? text : `約 ${text}`, width: (length / max) * 110 };
+    return { text, width: (length / max) * 110 };
   }
 
   function draw() {
@@ -338,7 +338,7 @@
       <!-- 線やラベルに隠れないように、最後に置いて一番手前に出す。 -->
       <i v-if="marker" :style="{ transform: `translate(${marker.x}px, ${marker.y}px)` }"></i>
     </div>
-    <p v-if="!status && scale.width" class="scale" :style="{ bottom: `${BAR + 8}px` }">
+    <p v-if="!status && scale.width" class="scale">
       {{ scale.text }}
       <i :style="{ width: `${scale.width}px` }"></i>
     </p>
@@ -440,9 +440,12 @@
     font-size: 12px;
   }
   .scale {
+    /* シークバーのすぐ上。操作が消えている間は、MapPlayer がシークバーの位置まで下げる。 */
     position: absolute;
     right: 12px;
-    padding: 2px 10px 8px;
+    bottom: calc(84px + max(6px, env(safe-area-inset-bottom)));
+    transition: transform 0.25s;
+    padding: 2px 10px 6px;
     border-radius: 4px;
     background: rgb(5 14 56 / 72%);
     font-weight: 700;

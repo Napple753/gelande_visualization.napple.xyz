@@ -130,29 +130,31 @@
       @tap="onTap"
     />
 
-    <p v-if="!full" class="live now">
-      <span
-        >日時: <b>{{ dateText }}</b></span
-      >
-      <span
-        >速度: <b>{{ speedText }}</b> km/h</span
-      >
-      <span
-        >標高: <b>{{ heightText }}</b> m</span
-      >
-      <span>状態: {{ state }}</span>
-    </p>
-    <p v-else-if="selected" class="live">
-      <span>
-        {{ selected.label }} <b class="num">{{ integer(selected.length) }}</b> m
-      </span>
-      <span>
-        標高差 <b class="num">{{ integer(selected.drop) }}</b> m
-      </span>
-      <span>
-        最高 <b class="num">{{ selected.maxSpeed.toFixed(1) }}</b> km/h
-      </span>
-    </p>
+    <div class="corner">
+      <p class="live now">
+        <span
+          >日時: <b>{{ dateText }}</b></span
+        >
+        <span
+          >速度: <b>{{ speedText }}</b> km/h</span
+        >
+        <span
+          >標高: <b>{{ heightText }}</b> m</span
+        >
+        <span>状態: {{ state }}</span>
+      </p>
+      <p v-if="full && selected" class="live">
+        <span>
+          {{ selected.label }} <b class="num">{{ integer(selected.length) }}</b> m
+        </span>
+        <span>
+          標高差 <b class="num">{{ integer(selected.drop) }}</b> m
+        </span>
+        <span>
+          最高 <b class="num">{{ selected.maxSpeed.toFixed(1) }}</b> km/h
+        </span>
+      </p>
+    </div>
 
     <div class="bar">
       <SeekBar :log="log" :timeline="timeline" :playback="playback" :label="now" />
@@ -229,11 +231,17 @@
     z-index: 10;
     height: 100dvh;
   }
-  .live {
+  .corner {
     position: absolute;
     left: 12px;
     top: 12px;
-    max-width: calc(100% - 84px);
+    max-width: calc(100% - 92px);
+    display: grid;
+    justify-items: start;
+    gap: 6px;
+    pointer-events: none;
+  }
+  .live {
     display: flex;
     flex-wrap: wrap;
     align-items: baseline;
@@ -242,20 +250,16 @@
     border-radius: 8px;
     background: rgb(5 14 56 / 72%);
     font-size: 14px;
-    pointer-events: none;
   }
   .live b {
     font-size: 22px;
   }
   /* 一番長い状態の文字でも、枠の幅が変わらないようにする。 */
   .now {
-    /* 右端に並ぶ、コンパスと操作の左に置く。 */
-    left: auto;
-    right: 76px;
     display: grid;
     min-width: 12em;
     /* 下に来た地図の名前が、透けて重ならないようにする。 */
-    background: rgb(5 14 56 / 90%);
+    background: rgb(5 14 56);
     white-space: nowrap;
   }
   .now b {
@@ -283,6 +287,10 @@
   }
   .idle .bar:not(:has(:focus-visible)) > * {
     pointer-events: none;
+  }
+  /* 縮尺は、シークバーが消えたら、その位置まで下げる。 */
+  .idle:not(:has(.bar :focus-visible)) :deep(.scale) {
+    transform: translateY(40px);
   }
   .row {
     display: flex;

@@ -318,7 +318,8 @@ export class SnowScene {
       geometry.setDrawRange(0, shown * TUBE_INDICES);
       for (const m of meshes) m.visible = !group || g === group;
     }
-    for (const { mesh, index } of this.stays) mesh.visible = !group && head.index >= index;
+    for (const { mesh, index } of this.stays)
+      mesh.visible = !group && (full || head.index >= index);
 
     const { span } = this.terrain;
     const focus = group ? this.focus[group - 1] : undefined;
@@ -361,10 +362,10 @@ export class SnowScene {
     return (pixels / this.height) * visible;
   }
 
-  /** 画面上の位置(px)。画面の外なら null。 */
+  /** 画面上の位置(px)。画面の外にもなる。カメラの後ろなら null。 */
   project(position: Vector3): { x: number; y: number } | null {
     const s = position.clone().project(this.camera);
-    if (Math.abs(s.x) > 1 || Math.abs(s.y) > 1 || s.z > 1) return null;
+    if (Math.abs(s.z) > 1) return null;
     return { x: ((s.x + 1) / 2) * this.width, y: ((1 - s.y) / 2) * this.height };
   }
 

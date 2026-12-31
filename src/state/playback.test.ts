@@ -63,3 +63,27 @@ test('前後の滑走へ移る。絞り込んだ範囲の外へ移ると、絞�
   p.skip(-1);
   expect(p.position.value).toBe(0);
 });
+
+test('再生の前は最初の位置、終わりまで再生した後は最後の位置で、全体を見せる', () => {
+  const p = create();
+  const { playEnd } = buildTimeline(log);
+  expect([p.position.value, p.full.value]).toEqual([0, true]);
+  p.toggle();
+  expect(p.full.value).toBe(false);
+  p.seek(playEnd - 1);
+  vi.advanceTimersByTime(500);
+  expect([p.position.value, p.full.value, p.playing.value]).toEqual([playEnd, true, false]);
+
+  // 1 本に絞ったときは、その 1 本の始まりと終わり
+  const { start, end } = p.chapters.value[1];
+  p.select(2);
+  expect([p.position.value, p.full.value]).toEqual([start, true]);
+  p.toggle();
+  p.seek(end - 1);
+  vi.advanceTimersByTime(500);
+  expect(p.playing.value).toBe(false);
+  expect(p.full.value).toBe(true);
+  expect(p.group.value).toBe(2);
+  expect(p.position.value).toBeGreaterThan(start);
+  expect(p.position.value).toBeLessThanOrEqual(end);
+});
