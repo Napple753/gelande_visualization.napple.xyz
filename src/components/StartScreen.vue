@@ -2,6 +2,7 @@
   import { useSkiLog } from '@/state/skiLog.ts';
   import FilePicker from './FilePicker.vue';
   import RepositoryLink from './RepositoryLink.vue';
+  import ThemeSelect from './ThemeSelect.vue';
 
   defineProps<{ dragging: boolean }>();
   const { open, error, busy } = useSkiLog();
@@ -9,6 +10,7 @@
 
 <template>
   <main class="wrap start">
+    <ThemeSelect class="theme" />
     <h1>GPXから、雪山の滑走ログを。</h1>
     <p>
       スキーやスノーボードの記録を読み込むと、リフトと滑走を自動で見分け、実際の地形で作った立体の雪山に重ねます。
@@ -34,11 +36,18 @@
 
 <style scoped>
   .start {
+    position: relative;
     min-height: 100svh;
     display: grid;
     align-content: center;
     gap: 22px;
-    padding-block: 32px;
+    /* 上の余白には、配色の選択が入る。 */
+    padding-block: 72px 32px;
+  }
+  .theme {
+    position: absolute;
+    top: 16px;
+    right: max(16px, 4vw);
   }
   h1 {
     font-weight: 700;

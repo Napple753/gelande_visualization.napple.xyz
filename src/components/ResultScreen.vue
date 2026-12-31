@@ -13,6 +13,7 @@
   import RunTable from './RunTable.vue';
   import SavePanel from './SavePanel.vue';
   import SummaryBand from './SummaryBand.vue';
+  import ThemeSelect from './ThemeSelect.vue';
 
   // 保存したページは見るためのもので、読み込みや保存の操作は出さない。
   const saved = isSavedPage();
@@ -52,7 +53,10 @@
 <template>
   <main ref="top">
     <header class="wrap">
-      <p>{{ when }}</p>
+      <div class="top">
+        <p>{{ when }}</p>
+        <ThemeSelect class="theme" />
+      </div>
       <h1>
         <input
           :value="name"
@@ -126,10 +130,17 @@
 
 <style scoped>
   header {
-    padding-top: 22px;
+    padding-top: 12px;
   }
-  header > p:not(.alert) {
+  .top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
     color: var(--on-surface-muted);
+  }
+  .theme {
+    flex: none;
   }
   header .alert {
     margin-top: 10px;

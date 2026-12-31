@@ -4,8 +4,25 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <!-- 色は src/styles/theme.css の --surface に合わせる。 -->
-    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
-    <meta name="theme-color" content="#1a1a40" media="(prefers-color-scheme: dark)" />
+    <meta
+      name="theme-color"
+      content="#ffffff"
+      data-scheme="light"
+      media="(prefers-color-scheme: light)"
+    />
+    <meta
+      name="theme-color"
+      content="#1a1a40"
+      data-scheme="dark"
+      media="(prefers-color-scheme: dark)"
+    />
+    <script>
+      // 選んだ配色を描き始める前に効かせ、開いたときのちらつきを防ぐ。続きは src/state/theme.ts。
+      try {
+        const theme = localStorage.getItem('theme');
+        if (theme === 'light' || theme === 'dark') document.documentElement.dataset.theme = theme;
+      } catch {}
+    </script>
     <title>滑走ログ 3D</title>
   </head>
   <body>

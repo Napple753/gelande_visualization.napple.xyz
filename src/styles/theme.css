@@ -3,42 +3,36 @@
  * 部品には色を直接書かず、ここの変数を使う。地図・グラフ・凡例の色は、テーマで変えないので data.css と
  * src/scene/style.ts に分ける。
  *
+ * light-dark(ライト, ダーク) は color-scheme で決まる。画面で選んだ配色は <html data-theme> に入る
+ * (src/state/theme.ts)。無ければ OS の設定に従う。
+ *
  * --surface を変えるときは、CSS を読めない次の場所の theme-color も合わせる:
  *   index.html、vite.savedPage.ts
  */
 :root {
-  color-scheme: light;
-  --background: #f3f3ff;
-  --surface: #ffffff;
-  --primary: #2e6e32;
-  --on-primary: #ffffff;
+  color-scheme: light dark;
+  --background: light-dark(#f3f3ff, #0e0e24);
+  --surface: light-dark(#ffffff, #1a1a40);
+  --primary: light-dark(#2e6e32, #8ed28f);
+  --on-primary: light-dark(#ffffff, #0f3d14);
   /* 選択中・ドラッグ中 */
-  --primary-container: #dcefdc;
-  --on-primary-container: #0f3d14;
-  --error: #b00020;
+  --primary-container: light-dark(#dcefdc, #2e4b30);
+  --on-primary-container: light-dark(#0f3d14, #c8efc9);
+  --error: light-dark(#b00020, #cf6679);
 
   /* 以下は参照元に無い、補助の色 */
-  --on-surface: #1a1a1a;
-  --on-surface-muted: #4c4c60;
+  --on-surface: light-dark(#1a1a1a, #ffffff);
+  --on-surface-muted: light-dark(#4c4c60, #c5c5d9);
   /* 飾りの枠と区切り。参照元の hero-strong-border と同じ値。 */
-  --outline: #e0e0e0;
+  --outline: light-dark(#e0e0e0, #353557);
   /* 操作に必要な境界とフォーカス。primary と同じ値。 */
-  --interactive-outline: #2e6e32;
+  --interactive-outline: light-dark(#2e6e32, #8ed28f);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    color-scheme: dark;
-    --background: #0e0e24;
-    --surface: #1a1a40;
-    --primary: #8ed28f;
-    --on-primary: #0f3d14;
-    --primary-container: #2e4b30;
-    --on-primary-container: #c8efc9;
-    --error: #cf6679;
-    --on-surface: #ffffff;
-    --on-surface-muted: #c5c5d9;
-    --outline: #353557;
-    --interactive-outline: #8ed28f;
-  }
+:root[data-theme='light'] {
+  color-scheme: light;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
 }

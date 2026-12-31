@@ -64,3 +64,7 @@ export function writeDisplay(value: object) {
     // 保存できなくても、このページを開いている間は使える。
   }
 }
+
+/** 画面の配色。index.html も、描き始める前に同じキーを読む。 */
+export const readTheme = () => read('theme');
+export const writeTheme = (theme: string) => write('theme', theme);
