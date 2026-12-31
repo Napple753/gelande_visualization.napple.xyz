@@ -10,6 +10,9 @@ export interface Widths {
   lift: number;
 }
 
+/** 休憩の印の不透明度。下の軌跡が見えるように薄くする。 */
+export const STAY_ALPHA = 0.6;
+
 /** 設定の 1 倍に当たる太さ */
 const BASE_WIDTH = 0.5;
 

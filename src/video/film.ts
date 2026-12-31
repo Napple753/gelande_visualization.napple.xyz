@@ -272,6 +272,7 @@ export async function createFilm(source: FilmSource, options: VideoOptions): Pro
         view: planZoom,
         widths: lineWidths(display),
         roads: display.roads,
+        stays: true,
       });
       ctx.drawImage(plan.canvas, 0, 0, width, height);
       // 夜の暗さ。名前や値は読めるように、地図だけにかける。

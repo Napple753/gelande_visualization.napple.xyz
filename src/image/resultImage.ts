@@ -60,6 +60,7 @@ function drawMap(
       },
       widths: lineWidths(display),
       roads: false,
+      stays: false,
     });
     return plan.canvas;
   } finally {

@@ -30,7 +30,7 @@ import type { PlanSource } from './PlanMap.ts';
 import { roadLayers } from './roadLines.ts';
 import { RoadMesh } from './roadMesh.ts';
 import { paintSnow, type SnowArt, type SnowColors } from './snow.ts';
-import { BAR, COLOR, EXAGGERATION, FAST, type Widths } from './style.ts';
+import { BAR, COLOR, EXAGGERATION, FAST, STAY_ALPHA, type Widths } from './style.ts';
 import { sight } from './sight.ts';
 import type { Angle } from './slope.ts';
 import { sunAzimuth } from './sun.ts';
@@ -337,7 +337,10 @@ export class SnowScene {
     groups.forEach((g, i) => g.parts.forEach((p) => addRun(p.a, p.b, i + 1)));
     for (const p of extra) addRun(p.a, p.b, 0);
     for (const { index } of stays) {
-      const mesh = new Mesh(new SphereGeometry(7 * thick, 16, 12), flat({ color: COLOR.walk }));
+      const mesh = new Mesh(
+        new SphereGeometry(7 * thick, 16, 12),
+        flat({ color: COLOR.walk, transparent: true, opacity: STAY_ALPHA, depthWrite: false })
+      );
       mesh.position.copy(this.place(points[index], 6));
       this.scene.add(mesh);
       this.stays.push({ mesh, index });

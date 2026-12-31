@@ -139,6 +139,7 @@
         view: planView,
         widths: widths.value,
         roads: display.settings.roads,
+        stays: true,
       });
     else
       s.render({
