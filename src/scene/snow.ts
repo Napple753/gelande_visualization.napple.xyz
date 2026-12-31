@@ -1,8 +1,6 @@
 import type { Log } from '@/core/index.ts';
-import { RoadLevel } from '@/courses/format.ts';
-import type { CourseOverlay, RoadLine } from '@/courses/overlay.ts';
+import type { CourseOverlay } from '@/courses/overlay.ts';
 import { sampleGrid, type Terrain } from '@/terrain/terrain.ts';
-import { COLOR } from './style.ts';
 
 /** 絵の長い方の辺の画素数 */
 const PIXELS = 1400;
@@ -10,8 +8,6 @@ const PIXELS = 1400;
 export interface SnowArt {
   /** 雪面に貼る絵 */
   canvas: HTMLCanvasElement;
-  /** 絵に道路を描くかを変える。 */
-  showRoads: (visible: boolean) => void;
   /** 木を置く場所。装飾で、実際の位置ではない。 */
   trees: [x: number, y: number][];
 }
@@ -65,43 +61,10 @@ function shade(t: Terrain): Float32Array {
   return out;
 }
 
-/** 道路の幅。地上の長さ(m)と、広い範囲を描くときに見失わないための下限(画素)。 */
-const ROAD_WIDTH = {
-  [RoadLevel.major]: { meters: 13, pixels: 3 },
-  [RoadLevel.middle]: { meters: 10, pixels: 2 },
-  [RoadLevel.minor]: { meters: 6, pixels: 1 },
-};
+/** 木を避ける、道路の両側を合わせた幅(m) */
+const CLEARING = 14;
 
-/** これより広い範囲(m)では、細い道を省く。 */
-const WIDE = 9000;
-
-/** 縁取りを付けた線で道路を描く。主要な道を上に重ねる。 */
-function paintRoads(ctx: CanvasRenderingContext2D, roads: RoadLine[], t: Terrain, scale: number) {
-  ctx.lineCap = ctx.lineJoin = 'round';
-  for (const level of [RoadLevel.minor, RoadLevel.middle, RoadLevel.major]) {
-    // 広い範囲では、細い道が網の目のように混み合うので省く。
-    if (level === RoadLevel.minor && t.span > WIDE) continue;
-    const path = new Path2D();
-    for (const r of roads) {
-      if (r.level !== level) continue;
-      r.points.forEach((p, i) => {
-        const [x, y] = [(p.x - t.x0) * scale, (t.y1 - p.y) * scale];
-        if (i) path.lineTo(x, y);
-        else path.moveTo(x, y);
-      });
-    }
-    const { meters, pixels } = ROAD_WIDTH[level];
-    const width = Math.max(pixels, meters * scale);
-    ctx.strokeStyle = COLOR.roadEdge;
-    ctx.lineWidth = width + Math.max(1.4, 4 * scale);
-    ctx.stroke(path);
-    ctx.strokeStyle = level === RoadLevel.major ? COLOR.mainRoad : COLOR.road;
-    ctx.lineWidth = width;
-    ctx.stroke(path);
-  }
-}
-
-/** 雪面の絵を描く。軌跡の周りとリフト線下を、コースとして白くする。登録されたコース・リフト・道路も加える。 */
+/** 雪面の絵を描く。軌跡の周りとリフト線下を、コースとして白くする。登録されたコースとリフトも加える。 */
 export function paintSnow(
   t: Terrain,
   log: Log,
@@ -170,16 +133,19 @@ export function paintSnow(
   }
   ctx.putImageData(image, 0, 0);
 
+  // 道路は雪面とは別に描く。ここでは、上に木を置かないための印だけを付ける。
   const roads = newCanvas().getContext('2d', { willReadFrequently: true })!;
-  paintRoads(roads, courses?.roads ?? [], t, scale);
-  const base = newCanvas();
-  base.getContext('2d')!.drawImage(canvas, 0, 0);
-  const showRoads = (visible: boolean) => {
-    ctx.drawImage(base, 0, 0);
-    if (visible) ctx.drawImage(roads.canvas, 0, 0);
-  };
-  showRoads(true);
-  // 道路の上には木を置かない。
+  // 広い範囲では道路を太く描くので、その分だけ広く空ける。
+  roads.lineWidth = Math.max(2, Math.max(CLEARING, t.span / 200) * scale);
+  roads.beginPath();
+  for (const { points } of courses?.roads ?? []) {
+    points.forEach((p, i) => {
+      const [x, y] = [(p.x - t.x0) * scale, (t.y1 - p.y) * scale];
+      if (i) roads.lineTo(x, y);
+      else roads.moveTo(x, y);
+    });
+  }
+  roads.stroke();
   const paved = roads.getImageData(0, 0, w, h).data;
   for (let i = 0; i < course.length; i++) if (paved[4 * i + 3]) course[i] = 1;
 
@@ -206,5 +172,5 @@ export function paintSnow(
     used.add(key);
     trees.push([x, y]);
   }
-  return { canvas, showRoads, trees };
+  return { canvas, trees };
 }

@@ -39,8 +39,8 @@ test('壊れた値や範囲の外の値は使わない', () => {
   expect(parseDisplay({ roads: 'no', runWidth: NaN, liftWidth: 99, liftNames: false })).toEqual({
     ...DEFAULTS,
     liftNames: false,
-    liftWidth: 3,
+    liftWidth: 6,
   });
-  localStorage.setItem('display', '{');
+  localStorage.setItem('mapDisplay', '{');
   expect(reopen().settings).toEqual(DEFAULTS);
 });

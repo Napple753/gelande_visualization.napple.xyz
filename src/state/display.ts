@@ -22,7 +22,7 @@ export const DEFAULTS: DisplaySettings = {
   runWidth: 1,
   liftWidth: 1,
 };
-export const WIDTH = { min: 0.5, max: 3, step: 0.1 };
+export const WIDTH = { min: 0.5, max: 6, step: 0.1 };
 
 /** 保存した値のうち、正しいものだけを使う。項目が増えても、足りない分は初期値になる。 */
 export function parseDisplay(value: unknown): DisplaySettings {

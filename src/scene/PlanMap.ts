@@ -3,6 +3,7 @@ import type { RiddenLift } from '@/courses/lifts.ts';
 import type { Place } from '@/courses/overlay.ts';
 import type { Terrain } from '@/terrain/terrain.ts';
 import type { Frame } from './SnowScene.ts';
+import { ROAD_EDGE, type RoadLayer } from './roadLines.ts';
 import { BAR, COLOR, FAST, type Widths } from './style.ts';
 
 export interface PlanSource {
@@ -10,6 +11,7 @@ export interface PlanSource {
   log: Log;
   /** 雪面の絵。北が上で、terrain の範囲と一致する。 */
   art: HTMLCanvasElement;
+  roads: RoadLayer[];
   ridden: RiddenLift[];
   others: [Place, Place][];
 }
@@ -24,6 +26,8 @@ export interface PlanView {
 export type PlanFrame = Pick<Frame, 'head' | 'full' | 'group'> & {
   view: PlanView;
   widths: Widths;
+  /** 道路を出す */
+  roads: boolean;
 };
 
 type GroupSpan = Span & { group: number };
@@ -32,6 +36,8 @@ type GroupSpan = Span & { group: number };
 export class PlanMap {
   private readonly ctx: CanvasRenderingContext2D;
   private readonly source: PlanSource;
+  /** 道路の線(m)。source.roads と同じ順。 */
+  private readonly roads: Path2D[];
   private readonly walks: GroupSpan[];
   private readonly runs: GroupSpan[];
   private readonly middle: Place;
@@ -46,6 +52,13 @@ export class PlanMap {
     this.ctx = canvas.getContext('2d')!;
     this.source = source;
     const { log, terrain: t } = source;
+    this.roads = source.roads.map(({ lines }) => {
+      const path = new Path2D();
+      for (const line of lines) {
+        line.forEach(({ x, y }, i) => (i ? path.lineTo(x, y) : path.moveTo(x, y)));
+      }
+      return path;
+    });
     this.walks = walkSpans(log);
     this.runs = [
       ...log.groups.flatMap((g, i) => g.parts.map(({ a, b }) => ({ a, b, group: i + 1 }))),
@@ -109,6 +122,23 @@ export class PlanMap {
     this.scale = fit * view.zoom * zoom;
   }
 
+  /** 道路を、縁取りを付けた線で描く。 */
+  private drawRoads() {
+    const { ctx, scale } = this;
+    const [x, y] = this.toScreen({ x: 0, y: 0 });
+    ctx.save();
+    // 線を m の座標のまま描く。太さも m に直して渡す。
+    ctx.transform(scale, 0, 0, -scale, x, y);
+    const width = ({ meters, pixels }: { meters: number; pixels: number }) =>
+      Math.max(meters, pixels / scale);
+    const { roads } = this.source;
+    roads.forEach((l, i) =>
+      this.stroke(this.roads[i], width(l) + width(ROAD_EDGE), COLOR.roadEdge)
+    );
+    roads.forEach((l, i) => this.stroke(this.roads[i], width(l), l.color));
+    ctx.restore();
+  }
+
   private stroke(path: Path2D, width: number, color: string) {
     this.ctx.lineWidth = width;
     this.ctx.strokeStyle = color;
@@ -128,6 +158,8 @@ export class PlanMap {
 
     const [left, top] = this.toScreen({ x: t.x0, y: t.y1 });
     ctx.drawImage(art, left, top, (t.x1 - t.x0) * this.scale, (t.y1 - t.y0) * this.scale);
+
+    if (frame.roads) this.drawRoads();
 
     const { head, full, group, widths } = frame;
     const last = full ? points.length - 1 : head.index;

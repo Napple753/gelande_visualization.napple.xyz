@@ -51,7 +51,7 @@ export const setStops = (date: string, stops: TimeRange[]) =>
 /** 地図の見た目の設定。中身の検査は読む側で行う。 */
 export function readDisplay(): unknown {
   try {
-    return JSON.parse(localStorage.getItem('display') ?? 'null');
+    return JSON.parse(localStorage.getItem('mapDisplay') ?? 'null');
   } catch {
     return null;
   }
@@ -59,7 +59,7 @@ export function readDisplay(): unknown {
 
 export function writeDisplay(value: object) {
   try {
-    localStorage.setItem('display', JSON.stringify(value));
+    localStorage.setItem('mapDisplay', JSON.stringify(value));
   } catch {
     // 保存できなくても、このページを開いている間は使える。
   }

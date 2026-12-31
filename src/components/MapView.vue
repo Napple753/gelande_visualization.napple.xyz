@@ -31,9 +31,11 @@
   const { viewId, key, nameOf, terrainOf } = useSkiLog();
 
   const display = useDisplay();
+  /** 設定の 1 倍に当たる太さ */
+  const BASE_WIDTH = 0.5;
   const widths = computed(() => ({
-    run: display.settings.runWidth,
-    lift: display.settings.liftWidth,
+    run: display.settings.runWidth * BASE_WIDTH,
+    lift: display.settings.liftWidth * BASE_WIDTH,
   }));
 
   const box = useTemplateRef('box');
@@ -174,7 +176,13 @@
     if (!s) return;
     const { head, full, group, playing, rate, travel } = props.playback;
     const shown = { head: head.value, full: full.value, group: group.value };
-    if (flat.value && plan) plan.render({ ...shown, view: planView, widths: widths.value });
+    if (flat.value && plan)
+      plan.render({
+        ...shown,
+        view: planView,
+        widths: widths.value,
+        roads: display.settings.roads,
+      });
     else
       s.render({
         ...shown,

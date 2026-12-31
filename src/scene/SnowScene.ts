@@ -25,7 +25,9 @@ import { type CourseOverlay, type Place, roadLabels } from '@/courses/overlay.ts
 import { sampleGrid, type Terrain } from '@/terrain/terrain.ts';
 import { forest, tube, TUBE_INDICES, tubePositions } from './meshes.ts';
 import type { PlanSource } from './PlanMap.ts';
-import { paintSnow, type SnowArt } from './snow.ts';
+import { roadLayers } from './roadLines.ts';
+import { roadMesh } from './roadMesh.ts';
+import { paintSnow } from './snow.ts';
 import { BAR, COLOR, FAST, PITCH, type Widths } from './style.ts';
 import { travelCamera } from './travel.ts';
 
@@ -79,8 +81,7 @@ export class SnowScene {
   private readonly stays: { mesh: Mesh; index: number }[] = [];
   /** 2 次元の図を作る材料 */
   readonly plan: PlanSource;
-  private readonly art: SnowArt;
-  private readonly ground: CanvasTexture;
+  private readonly roads: Object3D;
   private widths: Widths = { run: 1, lift: 1 };
   private readonly middle: Vector3;
   private readonly focus: { center: Vector3; zoom: number }[];
@@ -116,9 +117,10 @@ export class SnowScene {
       span < 8000 ? Math.max(0.75, (span / 1900) ** 0.6) : 2.37 * (span / 8000) ** 0.9);
     const thick = (compact ? 1.7 : 1.15) * big;
 
-    const { art, map } = this.addGround(courses, compact ? 7500 : 11000, Math.sqrt(big));
-    this.art = art;
-    this.ground = map;
+    const art = this.addGround(courses, compact ? 7500 : 11000, Math.sqrt(big));
+    const layers = roadLayers(courses?.roads ?? [], terrain);
+    this.roads = roadMesh(layers, terrain, EXAGGERATION);
+    this.scene.add(this.roads);
     this.addTracks(thick);
     const { ridden, others } = liftsToDraw(log, courses);
     for (const { ends, name, groups } of ridden) {
@@ -128,7 +130,7 @@ export class SnowScene {
       if (name) this.liftNames.push({ name, position, groups });
     }
     for (const ends of others) this.addLift(ends, big, false);
-    this.plan = { terrain, log, art: art.canvas, ridden, others };
+    this.plan = { terrain, log, art, roads: layers, ridden, others };
     this.roadNames = roadLabels(courses?.roads ?? [], terrain).map(({ name, place }) => ({
       name,
       position: this.place(place, 0),
@@ -168,10 +170,9 @@ export class SnowScene {
     };
   }
 
-  /** 雪面の道路を出すかを変える。 */
+  /** 道路を出すかを変える。 */
   showRoads(visible: boolean) {
-    this.art.showRoads(visible);
-    this.ground.needsUpdate = true;
+    this.roads.visible = visible;
   }
 
   /** 線の太さを変える。 */
@@ -241,7 +242,7 @@ export class SnowScene {
         treeScale
       )
     );
-    return { art, map };
+    return art.canvas;
   }
 
   private addTracks(thick: number) {
