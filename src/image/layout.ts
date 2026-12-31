@@ -2,6 +2,7 @@
 import type { Log } from '@/core/index.ts';
 import type { Place } from '@/courses/overlay.ts';
 import { integer, km } from '@/lib/format.ts';
+import { scaleOf } from '@/scene/scale.ts';
 import type { TerrainArea } from '@/terrain/terrain.ts';
 
 interface Size {
@@ -14,22 +15,21 @@ const ONE_ROW = 700;
 /** 左右の余白(px) */
 export const SIDE = 22;
 
-/** 文字を置く高さ(px)。画像の短い方の辺を 480 px とみなした値。count は、数値の数。 */
-export function textRows({ width, height }: Size, count = 6) {
-  const columns = Math.min(count, width >= ONE_ROW ? 6 : 3);
+/** 文字を置く高さ(px)。画像の短い方の辺を 480 px とみなした値。rowCount は、数値の段の数。 */
+export function textRows({ width, height }: Size, rowCount = width >= ONE_ROW ? 1 : 2) {
   /** 上の段から順の、数値の高さ */
-  const values = columns === count ? [height - 30] : [height - 88, height - 30];
+  const values = rowCount === 1 ? [height - 30] : [height - 88, height - 30];
   const name = values[0] - 58;
-  return { columns, values, name, date: name - 28 };
+  return { values, name, date: name - 28 };
 }
 
-/** 左上のロゴと、その周りの余白を合わせた範囲(px) */
-const LOGO = { right: 164, bottom: 49 };
+/** 左上のロゴと右上の縮尺の、周りの余白を合わせた大きさ(px)。縮尺には、棒の長さが加わる。 */
+const CORNER = { left: 164, right: SIDE + 14, bottom: 49 };
 /** 上の余白(px) */
 const TOP = 20;
 
 /**
- * 軌跡の全体を、下の文字の上に、できるだけ大きく収める。ロゴとは重ねない。
+ * 軌跡の全体を、下の文字の上に、できるだけ大きく収める。ロゴと縮尺には重ねない。
  * area は、その縮尺で画像に写る範囲(m)。
  */
 export function fitTracks(points: Place[], size: Size) {
@@ -44,7 +44,7 @@ export function fitTracks(points: Place[], size: Size) {
   const { width, height } = size;
   const bottom = textRows(size).date - 30;
 
-  /** 軌跡を top より下に収める。shift は、右へ寄せる割合(1 で右端)。 */
+  /** 軌跡を top より下に収める。shift は、右へ寄せる割合(1 で右端、-1 で左端)。 */
   const place = (top: number, shift: number) => {
     /** 1 m あたりの画素数。動いた範囲がごく狭くても、拡大しすぎない。 */
     const scale = Math.min(
@@ -63,21 +63,22 @@ export function fitTracks(points: Place[], size: Size) {
       width / 2 + (x - center.x) * scale,
       height / 2 - (y - center.y) * scale,
     ]);
+    const right = width - CORNER.right - scaleOf((pixels) => pixels / scale).width;
     return screen.every(([x, y], i) => {
       // 点の間隔が広いこともあるので、前の点からの線の上も調べる。
       const [px, py] = screen[Math.max(0, i - 1)];
       const steps = Math.max(1, Math.ceil(Math.hypot(x - px, y - py) / 6));
       for (let k = 1; k <= steps; k++) {
         const [u, v] = [px + ((x - px) * k) / steps, py + ((y - py) * k) / steps];
-        if (u < LOGO.right && v < LOGO.bottom) return false;
+        if (v < CORNER.bottom && (u < CORNER.left || u > right)) return false;
       }
       return true;
     });
   };
 
-  let best = place(LOGO.bottom, 0);
-  search: for (let top = TOP; top < LOGO.bottom; top += 2) {
-    for (const shift of [0, 0.5, 1]) {
+  let best = place(CORNER.bottom, 0);
+  search: for (let top = TOP; top < CORNER.bottom; top += 2) {
+    for (const shift of [0, 0.5, -0.5, 1, -1]) {
       const candidate = place(top, shift);
       if (!clear(candidate)) continue;
       best = candidate;

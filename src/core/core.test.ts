@@ -5,6 +5,7 @@ import {
   Kind,
   combineDays,
   correctedPoints,
+  distances,
   findOverlaps,
   headAt,
   mergeFiles,
@@ -151,6 +152,8 @@ test('全体表示は日ごとの合計になり、再生は休憩や日の区�
   expect(trip.summary.lifts).toBe(5);
   expect(trip.summary.total).toBeCloseTo(one.summary.total + two.summary.total);
   expect(trip.groups.map((g) => g.runCount)).toEqual([2, 3]);
+  // 日と日の間の移動は、距離に含めない。座標系を直す分の、わずかな差はある。
+  expect(distances(trip).at(-1)).toBeCloseTo(trip.summary.total, 0);
   const timeline = buildTimeline(trip);
   for (let i = 1; i < timeline.play.length; i++) {
     const [p, q] = [trip.points[i - 1], trip.points[i]];

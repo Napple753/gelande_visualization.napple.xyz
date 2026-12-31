@@ -13,7 +13,7 @@ import { loadTerrain, type Terrain } from '@/terrain/terrain.ts';
 import { CREDIT, SHORT } from '@/video/film.ts';
 import { sizeOf, type VideoOptions } from '@/video/options.ts';
 import { fitTracks, resultValues, SIDE, textRows } from './layout.ts';
-import { drawLogo, loadLogo, SITE } from './logo.ts';
+import { drawLogo, drawScale, loadLogo, SITE } from './corners.ts';
 
 export interface ResultSource {
   log: Log;
@@ -135,7 +135,9 @@ export async function createResultImage(
     ctx.fillText(value, x, y);
   };
 
-  drawLogo(ctx, logo, { width, ratio, ink, plate: 'rgb(255 255 255 / 0.75)' });
+  const corner = { width, ratio, ink, plate: 'rgb(255 255 255 / 0.75)' };
+  drawLogo(ctx, logo, corner);
+  drawScale(ctx, (pixels) => pixels / fit.scale, corner);
 
   /** 幅に収まらない文字は、収まるまで小さくする。 */
   const line = (value: string, y: number, weight: number, points: number) => {
@@ -146,11 +148,12 @@ export async function createResultImage(
   line(when, rows.date, 700, 14);
   line(heading, rows.name, 700, 25);
 
-  const column = (width - 2 * SIDE) / rows.columns;
+  const columns = values.length / rows.values.length;
+  const column = (width - 2 * SIDE) / columns;
   values.forEach(({ label, value, unit }, i) => {
-    const x = SIDE + column * (i % rows.columns);
-    const y = rows.values[Math.floor(i / rows.columns)];
-    if (i % rows.columns) {
+    const x = SIDE + column * (i % columns);
+    const y = rows.values[Math.floor(i / columns)];
+    if (i % columns) {
       ctx.fillStyle = ink;
       ctx.fillRect(x - 12, y - 38, 1, 40);
     }

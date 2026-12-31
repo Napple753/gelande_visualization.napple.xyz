@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
 import type { Log } from '@/core/index.ts';
+import { scaleOf } from '@/scene/scale.ts';
 import { fitTracks, resultValues, SIDE, textRows } from './layout.ts';
 
 const SIZES = [
@@ -19,27 +20,30 @@ const layout = (points: Points, size: Size) => {
     x: size.width / 2 + (x - center.x) * scale,
     y: size.height / 2 - (y - center.y) * scale,
   }));
-  return { screen, area, scale };
+  return { screen, area, scale, bar: scaleOf((pixels) => pixels / scale).width };
 };
 
-test.each(SIZES)('%sで、軌跡が文字にもロゴにも重ならずに収まる', (_, size) => {
+test.each(SIZES)('%sで、軌跡が文字にもロゴにも縮尺にも重ならずに収まる', (_, size) => {
   for (const points of [westHigh, eastHigh]) {
-    const { screen, area } = layout(points, size);
+    const { screen, area, bar } = layout(points, size);
     for (const { x, y } of screen) {
       expect(x).toBeGreaterThanOrEqual(SIDE - 0.01);
       expect(x).toBeLessThanOrEqual(size.width - SIDE + 0.01);
       expect(y).toBeGreaterThanOrEqual(19.99);
       expect(y).toBeLessThan(textRows(size).date - 14);
-      expect(x < 152 && y < 37).toBe(false);
+      expect(y < 37 && (x < 152 || x > size.width - SIDE - bar)).toBe(false);
     }
     // 地形を読む範囲は、画像の縦横比と同じ。
     expect((area.x1 - area.x0) / (area.y1 - area.y0)).toBeCloseTo(size.width / size.height);
   }
 });
 
-test('ロゴと重ならなければ、上の端まで使う', () => {
+/** 中央が高く、両側へ下る線 */
+const middleHigh = [0, 1, 2, 3, 4].map((i) => ({ x: i * 500, y: 2100 - Math.abs(i - 2) * 1000 }));
+
+test('ロゴにも縮尺にも重ならなければ、上の端まで使う', () => {
   const size = SIZES[0][1];
-  expect(Math.min(...layout(eastHigh, size).screen.map((p) => p.y))).toBeCloseTo(20);
+  expect(Math.min(...layout(middleHigh, size).screen.map((p) => p.y))).toBeCloseTo(20);
 });
 
 test('複数日の滑走の本数は、各日の合計にする', () => {

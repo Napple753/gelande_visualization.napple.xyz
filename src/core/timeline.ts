@@ -84,6 +84,16 @@ export function timeAt({ points }: Log, { play }: Timeline, u: number): number {
   return points[a].t + (points[a + 1].t - points[a].t) * f;
 }
 
+/** 各点までに移動した距離(m)。リフトや徒歩も含み、日と日の間の移動は含まない。 */
+export function distances({ points }: Log): number[] {
+  const out = [0];
+  for (let i = 1; i < points.length; i++) {
+    const [p, q] = [points[i - 1], points[i]];
+    out.push(out[i - 1] + (p.k === Kind.dayBreak ? 0 : Math.hypot(q.x - p.x, q.y - p.y)));
+  }
+  return out;
+}
+
 /** 徒歩・待ちの区間と、それが属する group(1 から。無ければ 0)。 */
 export function walkSpans({ points, groups }: Log): (Span & { group: number })[] {
   const ends = groups.map((g) => ('end' in g ? g.end : g.parts[g.parts.length - 1].b));

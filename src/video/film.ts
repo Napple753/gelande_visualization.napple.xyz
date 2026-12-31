@@ -1,9 +1,18 @@
 // 動画の 1 コマごとの絵。地図・名前・値・出典を 1 枚の canvas に重ねる。
-import { dateKey, type Head, headAt, Kind, type Log, timeAt, type Timeline } from '@/core/index.ts';
+import {
+  dateKey,
+  distances,
+  type Head,
+  headAt,
+  Kind,
+  type Log,
+  timeAt,
+  type Timeline,
+} from '@/core/index.ts';
 import type { CourseOverlay } from '@/courses/overlay.ts';
-import { clock, defaultTitle, fullDate, integer, shortDate } from '@/lib/format.ts';
+import { clock, defaultTitle, fullDate, integer, km, shortDate } from '@/lib/format.ts';
 import { SIDE, textRows } from '@/image/layout.ts';
-import { drawLogo, loadLogo, SITE } from '@/image/logo.ts';
+import { drawLogo, drawScale, loadLogo, SITE } from '@/image/corners.ts';
 import { buildTags, placeTags, type Tag } from '@/scene/labels.ts';
 import { PlanMap } from '@/scene/PlanMap.ts';
 import { createRenderer, type Shot, SnowScene } from '@/scene/SnowScene.ts';
@@ -29,10 +38,16 @@ const VALUES = [
   { label: '時刻', digits: 5, unit: '' },
   { label: '速度', digits: 3, unit: 'km/h' },
   { label: '標高', digits: 5, unit: 'm' },
+  { label: '移動距離', digits: 5, unit: 'km' },
 ];
 /** 値が変わっても単位の位置が動かないように、等幅の書体で書く。 */
-const VALUE_FONT = '700 26px ui-monospace, Menlo, Consolas, monospace';
+const MONO = 'ui-monospace, Menlo, Consolas, monospace';
+const VALUE_FONT = `700 24px ${MONO}`;
+/** 複数日の時刻に付ける日付。時刻の 40% の大きさ。 */
+const DATE_FONT = `700 9.6px ${MONO}`;
 const UNIT_FONT = `700 13px ${SANS}`;
+/** 上の文字の下に敷く色 */
+const PLATE = 'rgb(14 14 36 / 0.6)';
 export const CREDIT = '地形: 国土地理院 標高タイルを加工 / コース等: © OpenStreetMap contributors';
 
 export interface FilmSource {
@@ -66,7 +81,7 @@ export async function createFilm(source: FilmSource, options: VideoOptions): Pro
   const size = sizeOf(options);
   const ratio = Math.min(size.width, size.height) / SHORT;
   const [width, height] = [size.width / ratio, size.height / ratio];
-  const rows = textRows({ width, height }, VALUES.length);
+  const rows = textRows({ width, height }, 1);
   /** 下の文字に隠れない高さ(px) */
   const open = rows.date - 30;
   const lift = (height - open) / 2;
@@ -105,7 +120,14 @@ export async function createFilm(source: FilmSource, options: VideoOptions): Pro
   const tags = buildTags(scene, log, source.nameOf, display);
 
   // 日本語の書体は文字の範囲ごとに分かれているので、使う文字の分を先に読み込む。読めなければ端末の書体で描く。
-  const texts = [heading, days, CREDIT, SITE, '時刻速度標高', ...tags.map((t) => t.text)].join('');
+  const texts = [
+    heading,
+    days,
+    CREDIT,
+    SITE,
+    '時刻速度標高移動距離',
+    ...tags.map((t) => t.text),
+  ].join('');
   await Promise.allSettled(
     [`700 14px ${SANS}`, `400 14px ${SANS}`].map((font) =>
       document.fonts.load(font, `${texts}0123456789:/.,kmh`)
@@ -118,6 +140,7 @@ export async function createFilm(source: FilmSource, options: VideoOptions): Pro
   const playing = length - ending;
   const moments = schedule(log, timeline, playing, FPS);
   const heads = moments.map((m) => headAt(log, timeline, m.position));
+  const traveled = distances(log);
   const times = moments.map((m) => timeAt(log, timeline, m.position));
   // コマの間に通り過ぎた場所も全体に入れる。
   const whole = overview(
@@ -147,23 +170,23 @@ export async function createFilm(source: FilmSource, options: VideoOptions): Pro
     });
   }
 
-  /** 値と単位を置く位置。内容の幅に合わせて分け、余りは均等に空ける。 */
+  /** 値と単位を置く位置。内容の幅に合わせて分け、余りは間に均等に空ける。 */
   function layFields() {
     const measure = (value: string, font: string) => {
       ctx.font = font;
       return ctx.measureText(value).width;
     };
     const items = VALUES.map((v, i) => {
-      // 複数日の時刻には、日付(12/30 )も付ける。
-      const digits = v.digits + (i === 0 && log.kind === 'trip' ? 6 : 0);
-      const unitAt = measure('0'.repeat(digits), VALUE_FONT) + 5;
-      return { ...v, digits, unitAt, whole: unitAt + measure(v.unit, UNIT_FONT) };
+      // 複数日の時刻の前には、日付(12/30)を小さく付ける。
+      const before = i === 0 && log.kind === 'trip' ? measure('00/00', DATE_FONT) + 5 : 0;
+      const unitAt = before + measure('0'.repeat(v.digits), VALUE_FONT) + 4;
+      return { ...v, before, unitAt, whole: unitAt + measure(v.unit, UNIT_FONT) };
     });
-    const spare = (width - 2 * SIDE - items.reduce((sum, v) => sum + v.whole, 0)) / items.length;
+    const rest = width - 2 * SIDE - items.reduce((sum, v) => sum + v.whole, 0);
     let x = SIDE;
-    return items.map(({ unitAt, whole, ...v }) => {
-      const placed = { ...v, x, unitX: x + unitAt };
-      x += whole + spare;
+    return items.map(({ before, unitAt, whole, ...v }) => {
+      const placed = { ...v, x, valueX: x + before, unitX: x + unitAt };
+      x += whole + rest / (items.length - 1);
       return placed;
     });
   }
@@ -263,7 +286,9 @@ export async function createFilm(source: FilmSource, options: VideoOptions): Pro
   function drawTexts(frame: number) {
     const [on, muted] = [color('on-map'), color('on-map-muted')];
     drawShade();
-    drawLogo(ctx, logo, { width, ratio, ink: on, plate: 'rgb(14 14 36 / 0.6)' });
+    const corner = { width, ratio, ink: on, plate: PLATE };
+    drawLogo(ctx, logo, corner);
+    drawScale(ctx, (pixels) => (options.flat ? plan : scene).toMeters(pixels), corner);
     /** 幅に収まらない文字は、収まるまで小さくする。 */
     const line = (value: string, y: number, points: number) => {
       ctx.font = `700 ${points}px ${SANS}`;
@@ -280,22 +305,30 @@ export async function createFilm(source: FilmSource, options: VideoOptions): Pro
       moments[frame].travel !== null ||
       k === Kind.dayBreak ||
       log.stays.some((s) => s.index === index);
-    const date = log.kind === 'trip' ? `${shortDate(dateKey(t)).padStart(5)} ` : '';
     const values = [
-      date + clock(times[frame]).padStart(5),
+      clock(times[frame]),
       String(resting ? 0 : Math.round(v)),
       integer(heads[frame].z),
+      km(distanceAt(heads[frame])),
     ];
     const [y] = rows.values;
-    fields.forEach(({ label, digits, unit, x, unitX }, i) => {
+    if (log.kind === 'trip') text(shortDate(dateKey(t)).padStart(5), SIDE, y, DATE_FONT, on);
+    fields.forEach(({ label, digits, unit, x, valueX, unitX }, i) => {
       if (i) {
         ctx.fillStyle = muted;
-        ctx.fillRect(x - 12, y - 38, 1, 40);
+        ctx.fillRect(x - 9, y - 38, 1, 40);
       }
       text(label, x, y - 28, `700 12px ${SANS}`, on);
-      text(values[i].padStart(digits), x, y, VALUE_FONT, on);
+      text(values[i].padStart(digits), valueX, y, VALUE_FONT, on);
       text(unit, unitX, y, UNIT_FONT, on);
     });
+  }
+
+  /** そこまでに移動した距離(m) */
+  function distanceAt({ index, x, y }: Head) {
+    const p = log.points[index];
+    // 日と日の間の移動は含めない。
+    return traveled[index] + (p.k === Kind.dayBreak ? 0 : Math.hypot(x - p.x, y - p.y));
   }
 
   function draw(frame: number) {
