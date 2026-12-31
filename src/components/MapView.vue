@@ -18,9 +18,11 @@
   import type { SnowScene, View } from '@/scene/SnowScene.ts';
   import { messageOf } from '@/state/messages.ts';
   import { useDisplay } from '@/state/display.ts';
+  import { useInstall } from '@/state/install.ts';
   import { type Playback, reducedMotion } from '@/state/playback.ts';
   import { useSkiLog } from '@/state/skiLog.ts';
   import type { Terrain } from '@/terrain/terrain.ts';
+  import { TerrainError } from '@/terrain/tiles.ts';
   import MapCompass from './MapCompass.vue';
 
   const props = defineProps<{ log: Log; playback: Playback; expanded: boolean; idle: boolean }>();
@@ -31,6 +33,7 @@
   const { viewId, key, nameOf, terrainOf } = useSkiLog();
 
   const display = useDisplay();
+  const install = useInstall();
   /** 設定の 1 倍に当たる太さ */
   const BASE_WIDTH = 0.5;
   const widths = computed(() => ({
@@ -62,6 +65,8 @@
   const scene = shallowRef<SnowScene | null>(null);
   let terrain: Terrain | null = null;
   let job = 0;
+  /** 標高データを読み込めなかった */
+  let unloaded = false;
 
   interface Tag {
     text: string;
@@ -244,6 +249,7 @@
     plan = null;
     marker.value = null;
     terrain = null;
+    unloaded = false;
     leads.value = '';
     status.value = '雪山を作っています…';
     try {
@@ -254,14 +260,22 @@
       if (id !== job) return;
       terrain = loaded;
       await buildScene();
-      if (id === job) status.value = '';
+      if (id !== job) return;
+      status.value = '';
+      install.mapShown();
     } catch (e) {
       if (id !== job) return;
       console.warn(e);
+      unloaded = e instanceof TerrainError && e.code === 'dem';
       const reason = messageOf(e, 'この端末では立体の雪山を表示できませんでした。');
       status.value = `${reason} 集計は下にあります。`;
     }
   }
+
+  // 通信が戻ったら、作れなかった地図を作り直す。
+  const retry = () => unloaded && rebuild();
+  onMounted(() => addEventListener('online', retry));
+  onBeforeUnmount(() => removeEventListener('online', retry));
 
   onMounted(() => {
     const observer = new ResizeObserver(resize);

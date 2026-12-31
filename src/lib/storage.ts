@@ -68,3 +68,7 @@ export function writeDisplay(value: object) {
 /** 画面の配色。index.html も、描き始める前に同じキーを読む。 */
 export const readTheme = () => read('theme');
 export const writeTheme = (theme: string) => write('theme', theme);
+
+/** アプリとして追加する案内に答えたか。 */
+export const isInstallAnswered = () => read('installAnswered') !== '';
+export const setInstallAnswered = () => write('installAnswered', '1');

@@ -7,7 +7,7 @@
  * (src/state/theme.ts)。無ければ OS の設定に従う。
  *
  * --surface を変えるときは、CSS を読めない次の場所の theme-color も合わせる:
- *   index.html、vite.savedPage.ts
+ *   index.html、vite.savedPage.ts、vite.config.ts(アプリとして追加したときの色。--background も)
  */
 :root {
   color-scheme: light dark;

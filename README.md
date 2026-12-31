@@ -47,6 +47,14 @@ GitHub の Settings → Secrets and variables → Actions に、次の secrets �
 
 「このページをHTMLで保存」は、軌跡・地形・コース・道路を 1 つの HTML に入れ、通信なしで開けるようにする。保存したページは閲覧専用で、GPX のダウンロードだけができる。ひな形は [vite.savedPage.ts](vite.savedPage.ts) が [src/saved/main.ts](src/saved/main.ts) から作り(`dist/saved.html`)、保存するときにアプリがデータを差し込む。大きさを抑えるため、日本語の書体は入れない。
 
+## オフラインと更新
+
+ホーム画面に追加でき、通信がなくても起動して GPX を解析できる。立体地図の標高だけは、表示のたびに国土地理院から読み込む。
+
+Service Worker は `pnpm build` のときに作る。`pnpm dev` では動かないので、確かめるときは `pnpm exec wrangler dev` で `dist/` を配信する。ただし `wrangler dev` は、動かしている間に `dist/` を作り直しても同じ ETag を返すので、更新を試すときは起動し直す。
+
+新しい版を公開すると、記録を開いていない画面は自動で切り替わり、開いている画面には更新の知らせが出る([src/state/update.ts](src/state/update.ts))。
+
 ## 設計の記録
 
 技術選定や方針の決定は [docs/adr/](docs/adr/) に ADR として残す。運用は [CLAUDE.md](CLAUDE.md) を参照。
