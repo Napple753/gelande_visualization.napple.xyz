@@ -29,7 +29,7 @@ import { forest, tube, TUBE_INDICES, tubePositions } from './meshes.ts';
 import type { PlanSource } from './PlanMap.ts';
 import { roadLayers } from './roadLines.ts';
 import { RoadMesh } from './roadMesh.ts';
-import { paintSnow, type SnowArt } from './snow.ts';
+import { paintSnow, type SnowArt, type SnowColors } from './snow.ts';
 import { BAR, COLOR, EXAGGERATION, FAST, type Widths } from './style.ts';
 import { sight } from './sight.ts';
 import type { Angle } from './slope.ts';
@@ -136,7 +136,8 @@ export class SnowScene {
     terrain: Terrain,
     log: Log,
     courses: CourseOverlay | null,
-    compact: boolean
+    compact: boolean,
+    colors?: SnowColors
   ) {
     this.renderer = renderer;
     this.ghost = new Ghost(terrain);
@@ -149,7 +150,7 @@ export class SnowScene {
       span < 8000 ? Math.max(0.75, (span / 1900) ** 0.6) : 2.37 * (span / 8000) ** 0.9);
     const thick = (compact ? 1.7 : 1.15) * big;
 
-    this.art = paintSnow(terrain, log, courses, compact ? 7500 : 11000);
+    this.art = paintSnow(terrain, log, courses, compact ? 7500 : 11000, colors);
     this.snow = this.addGround(this.art.canvas);
     this.trees = forest(
       this.art.trees.map(([x, y]) => this.place({ x, y }, -1)),

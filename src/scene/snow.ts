@@ -64,9 +64,19 @@ function slopes({ nx, ny, h, x0, x1 }: Terrain) {
   return { east, south };
 }
 
-const DARK = [66, 94, 170];
-const BRIGHT = [196, 212, 243];
-const SNOW = [186, 205, 250];
+/** 雪面の色(RGB)。dark と bright はコースの外の影と日なた、snow はコースの影で、コースの日なたは白。 */
+export interface SnowColors {
+  dark: number[];
+  bright: number[];
+  snow: number[];
+}
+const VIVID: SnowColors = { dark: [66, 94, 170], bright: [196, 212, 243], snow: [186, 205, 250] };
+/** 上に載せるものを見せるための、淡い色 */
+export const PALE: SnowColors = {
+  dark: [168, 198, 234],
+  bright: [212, 229, 249],
+  snow: [240, 246, 255],
+};
 
 /** 木を避ける、道路の両側を合わせた幅(m) */
 const CLEARING = 14;
@@ -76,7 +86,8 @@ export function paintSnow(
   t: Terrain,
   log: Log,
   courses: CourseOverlay | null,
-  maxTrees: number
+  maxTrees: number,
+  { dark, bright, snow }: SnowColors = VIVID
 ): SnowArt {
   const scale = PIXELS / t.span;
   const w = Math.round((t.x1 - t.x0) * scale);
@@ -154,8 +165,8 @@ export function paintSnow(
       const v = Math.max(0, Math.min(1, (raw - 0.25) / 0.65));
       const lit = Math.min(1, v * 1.25);
       for (let c = 0; c < 3; c++) {
-        forest.image.data[4 * n + c] = DARK[c] + (BRIGHT[c] - DARK[c]) * v;
-        piste.image.data[4 * n + c] = SNOW[c] + (255 - SNOW[c]) * lit;
+        forest.image.data[4 * n + c] = dark[c] + (bright[c] - dark[c]) * v;
+        piste.image.data[4 * n + c] = snow[c] + (255 - snow[c]) * lit;
       }
       forest.image.data[4 * n + 3] = piste.image.data[4 * n + 3] = 255;
     }

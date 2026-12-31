@@ -7,6 +7,7 @@ import { logTitle, logWhen } from '@/lib/format.ts';
 import { buildTags, placeTags, type Tag } from '@/scene/labels.ts';
 import { PlanMap } from '@/scene/PlanMap.ts';
 import { createRenderer, SnowScene } from '@/scene/SnowScene.ts';
+import { PALE } from '@/scene/snow.ts';
 import { lineWidths } from '@/scene/style.ts';
 import { mapColor, paintTag, SANS, tagFont } from '@/scene/tagArt.ts';
 import type { DisplaySettings } from '@/state/display.ts';
@@ -25,9 +26,6 @@ export interface ResultSource {
   /** 画面で使っている地形。画像の範囲の地形を読めないときに使う。 */
   terrain: () => Promise<Terrain>;
 }
-
-/** 写る幅がこれより広い(m)ときは、軌跡が道路に紛れるので、道路を出さない。 */
-const ROADS_WITHIN = 15000;
 
 type Fit = ReturnType<typeof fitTracks>;
 
@@ -61,14 +59,14 @@ function drawDays(ctx: CanvasRenderingContext2D, tags: { tag: Tag; at: Point }[]
 function drawMap(
   { log, display, courses, nameOf }: ResultSource,
   terrain: Terrain,
-  { center, scale, area }: Fit,
+  { center, scale }: Fit,
   { width, height, ratio }: { width: number; height: number; ratio: number }
 ) {
   const renderer = createRenderer(document.createElement('canvas'), 1);
   let scene: SnowScene | undefined;
   try {
     const overlay = courses && buildOverlay(courses, log, terrain);
-    scene = new SnowScene(renderer, terrain, log, overlay, true);
+    scene = new SnowScene(renderer, terrain, log, overlay, true, PALE);
     // 影は、滑っていた時間の中ほどの太陽に合わせる。
     scene.light(log.points[log.points.length >> 1].t);
     const plan = new PlanMap(document.createElement('canvas'), scene.plan, 0);
@@ -84,7 +82,7 @@ function drawMap(
         panY: center.y - (y0 + y1) / 2,
       },
       widths: lineWidths(display),
-      roads: display.roads && area.x1 - area.x0 < ROADS_WITHIN,
+      roads: false,
     });
     const tags = log.kind === 'trip' ? buildTags(scene, log, nameOf, DAYS_ONLY) : [];
     return {
@@ -139,7 +137,7 @@ export async function createResultImage(
   const ctx = canvas.getContext('2d', { alpha: false })!;
   ctx.textRendering = 'geometricPrecision';
   ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-  ctx.fillStyle = '#c4d4f3';
+  ctx.fillStyle = '#d4e5f9';
   ctx.fillRect(0, 0, width, height);
   ctx.drawImage(map.canvas, 0, 0, width, height);
 
