@@ -186,28 +186,5 @@ export class PlanMap {
         ctx.fill();
       }
     }
-    this.drawScale();
-  }
-
-  /** 縮尺 */
-  private drawScale() {
-    const { ctx } = this;
-    const max = this.toMeters(110);
-    const unit = 10 ** Math.floor(Math.log10(max));
-    const length = ([5, 2].find((n) => n * unit <= max) ?? 1) * unit;
-    const width = length * this.scale;
-    // 再生の操作に重ならない高さに置く。
-    const y = this.height - BAR - 34;
-    const text = length >= 1000 ? `${length / 1000} km` : `${length} m`;
-    ctx.font = '700 13px "Zen Kaku Gothic New", sans-serif';
-    ctx.fillStyle = 'rgb(10 26 92 / 80%)';
-    ctx.fillRect(16, y - 24, Math.max(width, ctx.measureText(text).width) + 20, 34);
-    ctx.fillStyle = ctx.strokeStyle = '#fff';
-    ctx.lineWidth = 2;
-    ctx.fillText(text, 26, y - 8);
-    ctx.beginPath();
-    ctx.moveTo(26, y);
-    ctx.lineTo(26 + width, y);
-    ctx.stroke();
   }
 }

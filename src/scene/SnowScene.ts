@@ -26,7 +26,7 @@ import { sampleGrid, type Terrain } from '@/terrain/terrain.ts';
 import { forest, tube, TUBE_INDICES } from './meshes.ts';
 import type { PlanSource } from './PlanMap.ts';
 import { paintSnow } from './snow.ts';
-import { BAR, COLOR, FAST } from './style.ts';
+import { BAR, COLOR, FAST, PITCH } from './style.ts';
 
 /** 高さの強調 */
 const EXAGGERATION = 1.3;
@@ -333,7 +333,6 @@ export class SnowScene {
       this.targetZoom += (goal.zoom - this.targetZoom) * f;
     }
 
-    const elevation = 0.52;
     const aspect = this.width / this.height;
     const wide = this.log.kind === 'trip' && !group ? 1.75 : 2.25;
     const distance =
@@ -343,9 +342,9 @@ export class SnowScene {
     camera.near = Math.max(1, distance * 0.05);
     camera.far = distance + span * 3;
     camera.position.set(
-      target.x + Math.sin(view.yaw) * Math.cos(elevation) * distance,
-      target.y + Math.sin(elevation) * distance,
-      target.z + Math.cos(view.yaw) * Math.cos(elevation) * distance
+      target.x + Math.sin(view.yaw) * Math.cos(PITCH) * distance,
+      target.y + Math.sin(PITCH) * distance,
+      target.z + Math.cos(view.yaw) * Math.cos(PITCH) * distance
     );
     camera.lookAt(target);
     // 下に重なる再生の操作を避けて、少し上に寄せる。
@@ -353,6 +352,13 @@ export class SnowScene {
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld();
     this.renderer.render(this.scene, camera);
+  }
+
+  /** 画面上の長さ(px)を、地上の長さ(m)に直す。遠近があるので、図の中央での目安になる。 */
+  toMeters(pixels: number) {
+    const { fov, position } = this.camera;
+    const visible = 2 * Math.tan((fov * Math.PI) / 360) * position.distanceTo(this.target);
+    return (pixels / this.height) * visible;
   }
 
   /** 画面上の位置(px)。画面の外なら null。 */

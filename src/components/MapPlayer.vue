@@ -1,7 +1,7 @@
 <script setup lang="ts">
   import { computed, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue';
   import { dateKey, Kind, type Log, type Timeline } from '@/core/index.ts';
-  import { clock, integer, shortDate } from '@/lib/format.ts';
+  import { clock, hms, integer, shortDate } from '@/lib/format.ts';
   import { useFullscreen } from '@/lib/fullscreen.ts';
   import { type Playback, RATES } from '@/state/playback.ts';
   import MapView from './MapView.vue';
@@ -19,9 +19,8 @@
   // ---- 表示する値 ----
   const isTrip = computed(() => props.log.kind === 'trip');
   const point = computed(() => props.log.points[head.value.index]);
-  const timeOf = (t: number) => (isTrip.value ? `${shortDate(dateKey(t))} ${clock(t)}` : clock(t));
-  const now = computed(() => timeOf(point.value.t));
-  const end = computed(() => timeOf(props.log.points[props.log.points.length - 1].t));
+  const now = computed(() => hms(position.value));
+  const end = computed(() => hms(props.timeline.playEnd));
   const selected = computed(() => {
     const g = props.log.groups[group.value - 1];
     if (!g) return null;
@@ -42,6 +41,10 @@
     }
   });
   // 桁数が変わっても単位の位置が動かないように、空白で幅をそろえる(標高は桁区切りを含めて 5 文字)。
+  const dateText = computed(() => {
+    const { t } = point.value;
+    return `${shortDate(dateKey(t)).padStart(5)} ${clock(t).padStart(5)}`;
+  });
   const speedText = computed(() =>
     String(resting.value ? 0 : Math.round(point.value.v)).padStart(3)
   );
@@ -128,13 +131,16 @@
     />
 
     <p v-if="!full" class="live now">
-      <span>状態: {{ state }}</span>
+      <span
+        >日時: <b>{{ dateText }}</b></span
+      >
       <span
         >速度: <b>{{ speedText }}</b> km/h</span
       >
       <span
         >標高: <b>{{ heightText }}</b> m</span
       >
+      <span>状態: {{ state }}</span>
     </p>
     <p v-else-if="selected" class="live">
       <span>
@@ -243,13 +249,18 @@
   }
   /* 一番長い状態の文字でも、枠の幅が変わらないようにする。 */
   .now {
+    /* 右端に並ぶ、コンパスと操作の左に置く。 */
+    left: auto;
+    right: 76px;
     display: grid;
     min-width: 12em;
+    /* 下に来た地図の名前が、透けて重ならないようにする。 */
+    background: rgb(5 14 56 / 90%);
     white-space: nowrap;
   }
   .now b {
     font-family: ui-monospace, Menlo, Consolas, monospace;
-    font-size: 18px;
+    font-size: 16px;
     white-space: pre;
   }
   .bar {
@@ -333,8 +344,9 @@
     .bar {
       padding-inline: 4px;
     }
-    .end {
-      display: none;
+    .time {
+      padding-left: 4px;
+      font-size: 13px;
     }
     .live {
       font-size: 13px;

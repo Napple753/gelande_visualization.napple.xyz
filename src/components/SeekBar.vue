@@ -1,7 +1,7 @@
 <script setup lang="ts">
   import { computed, ref } from 'vue';
-  import { headAt, type Log, type Timeline } from '@/core/index.ts';
-  import { clock, shortDate } from '@/lib/format.ts';
+  import type { Log, Timeline } from '@/core/index.ts';
+  import { hms, shortDate } from '@/lib/format.ts';
   import type { Playback } from '@/state/playback.ts';
 
   const props = defineProps<{ log: Log; timeline: Timeline; playback: Playback; label: string }>();
@@ -30,9 +30,8 @@
     const { x, width, value } = hover.value;
     const index = chapters.value.findLastIndex((c) => c.start <= value);
     const g = props.log.groups[index];
-    const time = clock(props.log.points[headAt(props.log, props.timeline, value).index].t);
     return {
-      text: `${g && 'date' in g ? shortDate(g.date) : `${index + 1}本目`} ${time}`,
+      text: `${g && 'date' in g ? shortDate(g.date) : `${index + 1}本目`} ${hms(value)}`,
       // 端でも切れないようにする。
       left: `${Math.max(52, Math.min(width - 52, x))}px`,
       index,

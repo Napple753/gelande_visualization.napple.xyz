@@ -6,6 +6,7 @@
   import { loadCourses } from '@/courses/load.ts';
   import { buildOverlay } from '@/courses/overlay.ts';
   import { PlanMap, type PlanView } from '@/scene/PlanMap.ts';
+  import { BAR, PITCH } from '@/scene/style.ts';
   import type { SnowScene, View } from '@/scene/SnowScene.ts';
   import { messageOf } from '@/state/messages.ts';
   import { type Playback, reducedMotion } from '@/state/playback.ts';
@@ -33,6 +34,8 @@
 
   /** 図の上での北の向き(rad)。真上の図では、いつも上。 */
   const north = ref(0);
+  /** 縮尺の棒。立体の図では、中央での目安。 */
+  const scale = ref({ text: '', width: 0 });
 
   const view: View = { yaw: 0, zoom: 1 };
   const planView: PlanView = { zoom: 1, panX: 0, panY: 0 };
@@ -142,6 +145,15 @@
     leads.value = path;
   }
 
+  /** 110 px に収まる、切りのよい長さの棒にする。 */
+  function scaleOf(toMeters: (pixels: number) => number) {
+    const max = toMeters(110);
+    const unit = 10 ** Math.floor(Math.log10(max));
+    const length = ([5, 2].find((n) => n * unit <= max) ?? 1) * unit;
+    const text = length >= 1000 ? `${length / 1000} km` : `${length} m`;
+    return { text: flat.value ? text : `約 ${text}`, width: (length / max) * 110 };
+  }
+
   function draw() {
     const s = scene.value;
     if (!s) return;
@@ -150,6 +162,8 @@
     if (flat.value && plan) plan.render({ ...shown, view: planView });
     else
       s.render({ ...shown, follow: playing.value && !calm, rate: rate.value, smooth: !calm, view });
+    const shownMap = flat.value && plan ? plan : s;
+    scale.value = scaleOf((pixels) => shownMap.toMeters(pixels));
     north.value = flat.value ? 0 : view.yaw;
     placeTags(s);
     marker.value = full.value ? null : toScreen(s, s.headPosition(head.value));
@@ -324,8 +338,12 @@
       <!-- 線やラベルに隠れないように、最後に置いて一番手前に出す。 -->
       <i v-if="marker" :style="{ transform: `translate(${marker.x}px, ${marker.y}px)` }"></i>
     </div>
+    <p v-if="!status && scale.width" class="scale" :style="{ bottom: `${BAR + 8}px` }">
+      {{ scale.text }}
+      <i :style="{ width: `${scale.width}px` }"></i>
+    </p>
     <div class="corner">
-      <MapCompass :north="north" />
+      <MapCompass :north="north" :pitch="flat ? Math.PI / 2 : PITCH" />
       <div class="view" :class="{ idle }">
         <button :aria-label="flat ? '立体で見る' : '平面で見る'" @click="flat = !flat">
           {{ flat ? '立体' : '平面' }}
@@ -421,12 +439,30 @@
     color: var(--ink);
     font-size: 12px;
   }
+  .scale {
+    position: absolute;
+    right: 12px;
+    padding: 2px 10px 8px;
+    border-radius: 4px;
+    background: rgb(5 14 56 / 72%);
+    font-weight: 700;
+    font-size: 13px;
+    text-align: right;
+    pointer-events: none;
+  }
+  .scale i {
+    display: block;
+    height: 6px;
+    border: solid #fff;
+    border-width: 0 2px 2px;
+  }
   .corner {
     position: absolute;
     right: 12px;
-    top: 12px;
+    top: 8px;
     display: grid;
-    gap: 8px;
+    justify-items: center;
+    gap: 4px;
   }
   .view {
     display: grid;

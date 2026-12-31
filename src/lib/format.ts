@@ -37,6 +37,14 @@ export function timeSpan(a: number, b: number): string {
   return `${shortDate(ka)} ${clock(a)}–${ka === kb ? '' : `${shortDate(kb)} `}${clock(b)}`;
 }
 
+/** 再生位置などの時間の長さ(01:02:03) */
+export function hms(seconds: number): string {
+  const s = Math.floor(seconds);
+  return [s / 3600, (s / 60) % 60, s % 60]
+    .map((v) => String(Math.floor(v)).padStart(2, '0'))
+    .join(':');
+}
+
 export const integer = (v: number) => Math.round(v).toLocaleString('ja-JP');
 export const km = (m: number) => (m / 1000).toFixed(1);
 
