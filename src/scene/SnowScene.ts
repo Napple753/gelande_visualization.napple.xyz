@@ -23,6 +23,7 @@ import { type Head, Kind, type Log, type PlotPoint, walkSpans } from '@/core/ind
 import { liftsToDraw } from '@/courses/lifts.ts';
 import { type CourseOverlay, type Place, roadLabels } from '@/courses/overlay.ts';
 import { sampleGrid, type Terrain } from '@/terrain/terrain.ts';
+import { Ghost } from './ghost.ts';
 import { type Label, LabelLayer } from './LabelLayer.ts';
 import { forest, tube, TUBE_INDICES, tubePositions } from './meshes.ts';
 import type { PlanSource } from './PlanMap.ts';
@@ -120,7 +121,8 @@ export class SnowScene {
   /** 主な道路の名前と、その場所 */
   readonly roadNames: MapName[];
   private readonly labels: LabelLayer;
-  private readonly behind: ReturnType<typeof sight>;
+  private readonly sight: ReturnType<typeof sight>;
+  private readonly ghost: Ghost;
   private readonly art: SnowArt;
   private readonly snow: CanvasTexture;
   private readonly trees: Mesh;
@@ -137,7 +139,8 @@ export class SnowScene {
     compact: boolean
   ) {
     this.renderer = renderer;
-    this.labels = new LabelLayer(renderer);
+    this.ghost = new Ghost(terrain);
+    this.labels = new LabelLayer(renderer, this.ghost);
     this.terrain = terrain;
     this.log = log;
     const { span } = terrain;
@@ -182,7 +185,7 @@ export class SnowScene {
         spots: [place, ...near].map((p) => this.place(p, 5)),
       };
     });
-    this.behind = sight(terrain);
+    this.sight = sight(terrain);
 
     const { zMin, zMax } = log.summary;
     this.middle = new Vector3(
@@ -315,17 +318,10 @@ export class SnowScene {
       const radius = size * thick;
       const geometry = tube(line, radius, color);
       const solid = new Mesh(geometry, flat({ vertexColors: true, side: DoubleSide }));
-      // 地形の陰に隠れた部分を、半透明で透かす。
-      const ghost = new Mesh(
-        geometry,
-        flat({
-          vertexColors: true,
-          transparent: true,
-          opacity: 0.35,
-          depthTest: false,
-          side: DoubleSide,
-        })
-      );
+      // 山の裏の部分を薄く透かす。起伏に浅く埋まった部分は、途切れて見えないように、そのまま見せる。
+      const through = flat({ vertexColors: true, side: DoubleSide });
+      this.ghost.apply(through, { value: this.ghost.cell * 3 }, true);
+      const ghost = new Mesh(geometry, through);
       ghost.renderOrder = 2;
       this.scene.add(solid, ghost);
       this.lines.push({ a, b, group, geometry, meshes: [solid, ghost], path: line, radius, kind });
@@ -394,7 +390,7 @@ export class SnowScene {
 
   /** 名前が指すもののほとんどが、今のカメラから見て山の裏にある。 */
   isBehind(spots: Vector3[]) {
-    return this.behind(spots, this.camera.position);
+    return this.sight.behind(spots, this.camera.position);
   }
 
   /** 拡大の上限。広い範囲ほど大きく拡大できる。 */
@@ -487,11 +483,13 @@ export class SnowScene {
 
   /**
    * 描いたばかりの地図に、夜の暗さ(0〜1)と名前を重ねる。名前は、山の裏になった部分だけを透かす。
-   * 奥行きの記録を使うので、render か shoot のすぐ後に呼ぶ。
+   * カメラの位置を使うので、render か shoot のすぐ後に呼ぶ。
    */
   drawLabels(labels: Label[], night: number) {
     if (!this.width || !this.height) return;
-    this.labels.draw(this.camera, { width: this.width, height: this.height }, labels, night);
+    const { camera, width, height } = this;
+    const hidden = (label: Label) => this.sight.blocked(label.tag.position, camera.position);
+    this.labels.draw(camera, { width, height }, labels, night, hidden);
   }
 
   /** 書体を読み込んだ後に、名前を描き直させる。 */
@@ -515,6 +513,7 @@ export class SnowScene {
 
   dispose() {
     this.labels.dispose();
+    this.ghost.dispose();
     this.scene.traverse((o: Object3D) => {
       if (!(o instanceof Mesh)) return;
       o.geometry.dispose();

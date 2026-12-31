@@ -102,7 +102,7 @@
       s.drawLabels(
         placed.flatMap((p, i) => {
           const [tag, { at, w, h }] = [tags.value[i], boxes[i]];
-          return p && at ? [{ tag, font: tagFont(tag.kind, 14), w, h, at, placed: p }] : [];
+          return p && at ? [{ tag, font: tagFont(tag.kind, 14), w, h, placed: p }] : [];
         }),
         night.value
       );

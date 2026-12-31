@@ -17,7 +17,7 @@ const terrain = {
   lowest: 0,
   span: 4000,
 } as Terrain;
-const behind = sight(terrain);
+const { behind } = sight(terrain);
 const at = (x: number) => ({ x, y: 15, z: 0 });
 const east = { x: 6000, y: 1500, z: 0 };
 
