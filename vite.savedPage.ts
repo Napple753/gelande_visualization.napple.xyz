@@ -50,6 +50,8 @@ async function buildSavedPage(): Promise<string> {
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+<meta name="theme-color" content="#1a1a40" media="(prefers-color-scheme: dark)" />
 <title>滑走ログ 3D</title>
 <script type="application/json" id="saved">null</script>
 <script type="text/plain" id="licenses">

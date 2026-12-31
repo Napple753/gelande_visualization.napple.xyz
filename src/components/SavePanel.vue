@@ -46,12 +46,12 @@
   <section>
     <h2>{{ saved ? 'GPXのダウンロード' : '保存' }}</h2>
     <template v-if="!saved">
-      <button :disabled="saving" @click="saveHtml">このページをHTMLで保存</button>
+      <button class="primary" :disabled="saving" @click="saveHtml">このページをHTMLで保存</button>
       <p>
         軌跡と地形を含む1つのファイルになり、通信なしで開けます。スキー場にいた時間の軌跡だけが入ります。
       </p>
     </template>
-    <button @click="saveGpx">
+    <button :class="saved ? 'primary' : 'outlined'" @click="saveGpx">
       {{ gpxLabel }}
     </button>
     <p>停止時間と合成の結果を反映します。</p>
@@ -75,11 +75,9 @@
   button {
     margin-top: 6px;
     min-height: 48px;
-    background: #fff;
-    color: var(--blue);
   }
   p:not(.alert) {
-    color: var(--ice);
+    color: var(--on-surface-muted);
     font-size: 15px;
   }
   label {
@@ -91,6 +89,6 @@
   input {
     width: 22px;
     height: 22px;
-    accent-color: var(--hot);
+    accent-color: var(--primary);
   }
 </style>

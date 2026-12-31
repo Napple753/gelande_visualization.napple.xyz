@@ -52,12 +52,11 @@
 
 <style scoped>
   p {
-    color: var(--ice);
+    color: var(--on-surface-muted);
     font-size: 15px;
   }
   b {
     overflow-wrap: anywhere;
-    color: #fff;
   }
   ol {
     list-style: none;
@@ -70,14 +69,14 @@
     align-items: center;
     gap: 10px;
     padding: 10px 0;
-    border-top: 1px solid #3f5fd0;
+    border-top: 1px solid var(--outline);
   }
   ol b {
     display: block;
     line-height: 1.35;
   }
   small {
-    color: var(--ice);
+    color: var(--on-surface-muted);
     font-size: 14px;
   }
   .move {
@@ -88,13 +87,12 @@
   .move button {
     min-width: 44px;
     padding: 0;
-    background: var(--blue);
     font-size: 14px;
   }
   ul {
     padding-left: 1.2em;
     margin: 8px 0;
-    color: var(--ice);
+    color: var(--on-surface-muted);
     font-size: 15px;
   }
 </style>

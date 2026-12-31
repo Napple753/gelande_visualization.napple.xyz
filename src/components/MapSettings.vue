@@ -39,7 +39,7 @@
   }
   h3 {
     margin: 0;
-    color: var(--ice);
+    color: var(--on-surface-muted);
     font-weight: 700;
     font-size: 13px;
   }
@@ -54,7 +54,7 @@
     margin-top: 6px;
   }
   input {
-    accent-color: var(--hot);
+    accent-color: var(--primary);
   }
   input[type='checkbox'] {
     width: 20px;
@@ -76,7 +76,6 @@
   button {
     min-height: 36px;
     margin-top: 6px;
-    background: rgb(255 255 255 / 14%);
     font-size: 14px;
   }
 </style>

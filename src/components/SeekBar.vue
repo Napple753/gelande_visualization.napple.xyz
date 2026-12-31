@@ -120,11 +120,11 @@
     top: 0;
     height: 4px;
     border-radius: 1px;
-    background: rgb(255 255 255 / 38%);
+    background: var(--map-track);
     transition: transform 0.12s;
   }
   .done i {
-    background: var(--hot);
+    background: var(--map-accent);
   }
   .seek:hover i {
     transform: scaleY(1.5);
@@ -139,14 +139,14 @@
     height: 16px;
     margin: -8px;
     border-radius: 50%;
-    background: var(--hot);
+    background: var(--map-accent);
     transition: transform 0.12s;
   }
   .seek:hover b {
     transform: scale(1.2);
   }
   .seek:has(:focus-visible) b {
-    outline: 3px solid #fff;
+    outline: 2px solid var(--on-map);
     outline-offset: 2px;
   }
   .tip {
@@ -155,7 +155,7 @@
     transform: translateX(-50%);
     padding: 3px 8px;
     border-radius: 4px;
-    background: rgb(5 14 56 / 90%);
+    background: var(--map-ground);
     font-weight: 700;
     font-size: 13px;
     line-height: 1.4;

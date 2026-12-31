@@ -15,9 +15,11 @@
     </p>
     <p v-if="error" class="alert" role="alert">{{ error }}</p>
     <FilePicker class="pick" :class="{ dragging }" @pick="open($event, false)">
-      <span v-if="busy" role="status">読み込んでいます…</span>
+      <span v-if="busy" class="busy" role="status">読み込んでいます…</span>
       <span v-else>
-        GPXファイルを選ぶ
+        <span class="button primary">{{
+          dragging ? 'ここで放すと読み込みます' : 'GPXファイルを選ぶ'
+        }}</span>
         <small>
           ここにドロップもできます。午前と午後、泊まりの数日分など、複数まとめて選べます
         </small>
@@ -39,17 +41,17 @@
     padding-block: 32px;
   }
   h1 {
-    font-weight: 900;
+    font-weight: 700;
     font-size: clamp(34px, 8vw, 64px);
     line-height: 1.1;
   }
   p:not(.alert) {
-    color: var(--ice);
+    color: var(--on-surface-muted);
     max-width: 36em;
   }
   footer {
     font-size: 14px;
-    color: var(--ice);
+    color: var(--on-surface-muted);
   }
   .pick {
     display: grid;
@@ -57,21 +59,32 @@
     text-align: center;
     min-height: 210px;
     border-radius: 14px;
-    background: #fff;
-    color: var(--blue);
-    font-weight: 700;
-    font-size: 20px;
+    border: 2px dashed var(--interactive-outline);
+    background: var(--surface);
     padding: 20px;
   }
   .pick.dragging {
-    background: var(--hot);
-    color: var(--on-hot);
+    border-style: solid;
+    background: var(--primary-container);
+    color: var(--on-primary-container);
+  }
+  .button {
+    display: inline-flex;
+    align-items: center;
+    min-height: 52px;
+    padding-inline: 24px;
+    font-size: 20px;
+  }
+  .busy {
+    color: var(--primary);
+    font-weight: 700;
+    font-size: 20px;
   }
   small {
     display: block;
     font-size: 14px;
-    color: var(--muted);
-    margin-top: 8px;
+    color: var(--on-surface-muted);
+    margin-top: 12px;
     font-weight: 500;
   }
   .dragging small {

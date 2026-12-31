@@ -438,10 +438,10 @@
     top: -11px;
     width: 22px;
     height: 22px;
-    border: 4px solid var(--ink);
+    border: 4px solid var(--map-ink);
     border-radius: 50%;
-    background: var(--hot);
-    box-shadow: 0 0 0 2px #fff;
+    background: var(--data-hot);
+    box-shadow: 0 0 0 2px var(--on-map);
   }
   .status {
     position: absolute;
@@ -457,7 +457,7 @@
     position: absolute;
     width: 100%;
     height: 100%;
-    stroke: #fff;
+    stroke: var(--on-map);
     stroke-width: 1.5;
   }
   .overlay span {
@@ -466,7 +466,7 @@
     top: 0;
     padding: 2px 8px;
     border-radius: 4px;
-    background: var(--ink);
+    background: var(--map-ink);
     font-weight: 700;
     font-size: 14px;
     line-height: 1.3;
@@ -474,15 +474,15 @@
   }
   .overlay .lift {
     padding: 1px 6px;
-    background: #fff;
-    color: var(--ink);
+    background: var(--map-label);
+    color: var(--map-ink);
     font-size: 13px;
   }
   .overlay .road {
     padding: 0 6px;
-    border: 1px solid #4a5a8c;
-    background: #ffe9ad;
-    color: var(--ink);
+    border: 1px solid var(--map-road-edge);
+    background: var(--map-road-label);
+    color: var(--map-ink);
     font-size: 12px;
   }
   .scale {
@@ -490,10 +490,14 @@
     position: absolute;
     right: 12px;
     bottom: calc(84px + max(6px, env(safe-area-inset-bottom)));
+    /* 操作の下地の影が、上に重ならないようにする。 */
+    z-index: 1;
     transition: transform 0.25s;
     padding: 2px 10px 6px;
+    border: 1px solid var(--outline);
     border-radius: 4px;
-    background: rgb(5 14 56 / 72%);
+    background: var(--surface);
+    color: var(--on-surface);
     font-weight: 700;
     font-size: 13px;
     text-align: center;
@@ -503,7 +507,7 @@
     display: block;
     margin: auto;
     height: 6px;
-    border: solid #fff;
+    border: solid currentcolor;
     border-width: 0 2px 2px;
   }
   .corner {
@@ -525,7 +529,6 @@
   .view button {
     width: 44px;
     padding: 0;
-    background: rgb(5 14 56 / 72%);
   }
   .zoom {
     display: grid;
@@ -536,7 +539,11 @@
     border-radius: 0;
     font-size: 20px;
   }
+  /* 角を丸めるために外側を切っているので、内側に出す。 */
+  .zoom button:focus-visible {
+    outline-offset: -3px;
+  }
   .zoom button + button {
-    border-top: 1px solid rgb(255 255 255 / 20%);
+    border-top: 0;
   }
 </style>

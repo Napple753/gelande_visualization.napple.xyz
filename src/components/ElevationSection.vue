@@ -2,6 +2,7 @@
   import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue';
   import { dateKey, JST, type Log, type TimeRange, type Timeline } from '@/core/index.ts';
   import { clock, integer, parseTimeValue, shortDate, timeValue } from '@/lib/format.ts';
+  import { COLOR } from '@/scene/style.ts';
   import { useSkiLog } from '@/state/skiLog.ts';
   import { BOTTOM, buildAxis } from './elevationAxis.ts';
 
@@ -200,14 +201,14 @@
           :width="s.width"
           y="12"
           :height="BOTTOM - 12"
-          fill="#dbe3fb"
+          fill="var(--chart-stop)"
         />
         <g v-for="(l, i) in chart.levels" :key="`level${i}`">
-          <line x1="44" :x2="width" :y1="l.y" :y2="l.y" stroke="#cfd8f3" />
+          <line x1="44" :x2="width" :y1="l.y" :y2="l.y" stroke="var(--chart-rule)" />
           <text x="0" :y="l.y + 4">{{ l.text }}</text>
         </g>
         <g v-for="(d, i) in chart.days" :key="`day${i}`">
-          <line :x1="d.x" :x2="d.x" y1="30" y2="222" stroke="#9fb0e6" />
+          <line :x1="d.x" :x2="d.x" y1="30" y2="222" stroke="var(--chart-walk)" />
           <text :x="d.x + 3" y="240">{{ d.text }}</text>
         </g>
         <text v-for="(h, i) in chart.hours" :key="`hour${i}`" class="mid" :x="h.x" y="240">
@@ -218,46 +219,52 @@
             v-for="(p, i) in chart.base"
             :key="`base${i}`"
             :points="p"
-            stroke="#9fb0e6"
+            stroke="var(--chart-walk)"
             stroke-width="2"
           />
           <polyline
             v-for="(p, i) in chart.rides"
             :key="`ride${i}`"
             :points="p"
-            stroke="#0a1a5c"
+            :stroke="COLOR.lift"
             stroke-width="1.6"
           />
           <polyline
             v-for="(r, i) in chart.runs"
             :key="`run${i}`"
             :points="r.points"
-            :stroke="r.hot ? '#ff5a36' : '#1238c9'"
+            :stroke="r.hot ? 'var(--data-hot)' : COLOR.run"
             stroke-width="4"
           />
         </g>
         <text v-for="n in chart.numbers" :key="`n${n.text}`" class="mid order" :x="n.x" :y="n.y">
           {{ n.text }}
         </text>
-        <g v-if="band" stroke="#ff5a36" stroke-width="2">
+        <g v-if="band" stroke="var(--chart-select)" stroke-width="2">
           <rect
             :x="band.a"
             :width="Math.max(1, band.b - band.a)"
             y="12"
             :height="BOTTOM - 12"
             stroke="none"
-            fill="#ff5a36"
+            fill="var(--chart-select)"
             fill-opacity=".22"
           />
           <g v-for="(x, i) in [band.a, band.b]" :key="i">
             <line :x1="x" :x2="x" y1="12" :y2="BOTTOM" />
-            <circle :cx="x" cy="114" r="9" fill="#ff5a36" stroke="#fff" />
+            <circle
+              :cx="x"
+              cy="114"
+              r="9"
+              fill="var(--chart-select)"
+              stroke="var(--chart-ground)"
+            />
           </g>
         </g>
       </template>
     </svg>
 
-    <button :aria-pressed="editing" @click="setMode(!editing)">
+    <button class="outlined" :aria-pressed="editing" @click="setMode(!editing)">
       {{ editing ? '指定をやめる' : '停止時間を指定' }}
     </button>
     <form v-if="editing" @submit.prevent="apply">
@@ -274,7 +281,7 @@
         <label>開始 <input v-model="start" type="time" @change="onInput" /></label>
         <label>終了 <input v-model="end" type="time" @change="onInput" /></label>
         <span v-if="minutes >= 1">{{ Math.round(minutes) }}分</span>
-        <button :disabled="minutes < 1">停止にする</button>
+        <button class="primary" :disabled="minutes < 1">停止にする</button>
       </div>
     </form>
     <p v-if="failed" class="error" role="status">
@@ -296,26 +303,30 @@
 
 <style scoped>
   p {
-    color: var(--muted);
+    color: var(--on-surface-muted);
     margin-top: 6px;
   }
   svg {
     display: block;
     width: 100%;
     height: 250px;
-    margin-block: 14px 8px;
+    margin-block: 20px 16px;
+    border-radius: 2px;
+    background: var(--chart-ground);
+    /* 幅を変えずに、文字のまわりに余白を付ける。 */
+    box-shadow: 0 0 0 8px var(--chart-ground);
   }
   svg.editing {
     touch-action: none;
     cursor: crosshair;
-    background: #eef2ff;
-    border-radius: 6px;
+    outline: 2px solid var(--interactive-outline);
+    outline-offset: 8px;
   }
   text {
     font:
       500 13px 'Zen Kaku Gothic New',
       sans-serif;
-    fill: var(--muted);
+    fill: var(--chart-text);
     user-select: none;
   }
   .mid {
@@ -325,15 +336,7 @@
     font:
       italic 700 18px 'Barlow Condensed',
       sans-serif;
-    fill: var(--ink);
-  }
-  button:not([aria-pressed='true']) {
-    background: var(--blue);
-    color: #fff;
-  }
-  button.stop {
-    background: #e3e9fd;
-    color: var(--ink);
+    fill: var(--chart-ink);
   }
   .row {
     display: flex;
@@ -345,11 +348,11 @@
   :is(input, select) {
     font-size: 16px;
     min-height: 44px;
-    border: 1px solid #9fb0e6;
+    border: 1px solid var(--on-surface-muted);
     border-radius: 8px;
     padding: 0 10px;
-    background: #fff;
-    color: var(--ink);
+    background: var(--surface);
+    color: var(--on-surface);
   }
   .error {
     color: var(--error);

@@ -2,6 +2,7 @@
   import { computed } from 'vue';
   import type { Log } from '@/core/index.ts';
   import { shortDate } from '@/lib/format.ts';
+  import { COLOR } from '@/scene/style.ts';
   import type { Playback } from '@/state/playback.ts';
 
   const props = defineProps<{ log: Log; playback: Playback }>();
@@ -58,9 +59,6 @@
     padding: 0;
     border-radius: 6px;
   }
-  .groups button:not([aria-pressed='true']) {
-    background: var(--deep);
-  }
   .groups .num {
     font-size: 22px;
   }
@@ -69,7 +67,7 @@
     flex-wrap: wrap;
     gap: 0 18px;
     font-size: 14px;
-    color: var(--ice);
+    color: var(--on-surface-muted);
     padding: 10px 0 22px;
   }
   i {
@@ -81,33 +79,33 @@
     vertical-align: middle;
   }
   .run {
-    background: var(--blue);
+    background: v-bind('COLOR.run');
     box-shadow: 0 0 0 2px #fff;
   }
   .fast {
-    background: var(--hot);
+    background: v-bind('COLOR.fast');
   }
   .lift {
-    background: var(--ink);
+    background: v-bind('COLOR.lift');
     box-shadow: 0 0 0 1px #7fa0ff;
   }
   .walk {
     height: 2px;
-    background: var(--pale);
+    background: v-bind('COLOR.walk');
   }
   .main-road {
-    background: #ffd97a;
-    box-shadow: 0 0 0 1px #4a5a8c;
+    background: v-bind('COLOR.mainRoad');
+    box-shadow: 0 0 0 1px v-bind('COLOR.roadEdge');
   }
   .road {
     height: 3px;
-    background: #f4f1e6;
-    box-shadow: 0 0 0 1px #4a5a8c;
+    background: v-bind('COLOR.road');
+    box-shadow: 0 0 0 1px v-bind('COLOR.roadEdge');
   }
   .stay {
     width: 10px;
     height: 10px;
     border-radius: 50%;
-    background: var(--pale);
+    background: v-bind('COLOR.walk');
   }
 </style>

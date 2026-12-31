@@ -1,18 +1,6 @@
 @import '@fontsource/barlow-condensed/700-italic.css';
-
-:root {
-  --blue: #1238c9;
-  --deep: #0b2590;
-  --ice: #c9d8ff;
-  --hot: #ff5a36;
-  --on-hot: #1a0500;
-  --ink: #0a1a5c;
-  --muted: #40508c;
-  --pale: #7189dd;
-  --rule: #cfd8f3;
-  --error: #a02000;
-  color-scheme: light;
-}
+@import './theme.css';
+@import './data.css';
 
 *,
 *::before,
@@ -23,8 +11,8 @@
 
 body {
   margin: 0;
-  background: var(--blue);
-  color: #fff;
+  background: var(--background);
+  color: var(--on-surface);
   font:
     500 16px/1.6 'Zen Kaku Gothic New',
     'Hiragino Sans',
@@ -40,13 +28,13 @@ p {
 }
 
 h2 {
-  font-weight: 900;
+  font-weight: 700;
   font-size: clamp(23px, 4vw, 32px);
   line-height: 1.25;
 }
 
 a {
-  color: inherit;
+  color: var(--primary);
 }
 
 button,
@@ -55,16 +43,40 @@ select {
   font-family: inherit;
 }
 
-button {
+button,
+.button {
   min-height: 44px;
   padding: 0 16px;
-  border: 0;
+  border: 1px solid var(--outline);
   border-radius: 8px;
   font-weight: 700;
   font-size: 15px;
   line-height: 1.2;
-  color: inherit;
+  background-color: var(--surface);
+  color: var(--on-surface);
   cursor: pointer;
+}
+
+/* 触れたとき・押したときは、文字の色を薄く重ねる。 */
+:is(button, .button):hover:not(:disabled) {
+  background-image: linear-gradient(color-mix(in srgb, currentcolor 8%, transparent) 0 0);
+}
+
+:is(button, .button):active:not(:disabled) {
+  background-image: linear-gradient(color-mix(in srgb, currentcolor 14%, transparent) 0 0);
+}
+
+/* その場所の主な操作 */
+.primary {
+  border-color: var(--primary);
+  background-color: var(--primary);
+  color: var(--on-primary);
+}
+
+/* 主な操作に次ぐ操作 */
+.outlined {
+  border-color: var(--interactive-outline);
+  color: var(--primary);
 }
 
 button:disabled {
@@ -73,12 +85,14 @@ button:disabled {
 }
 
 button[aria-pressed='true'] {
-  background: var(--hot);
-  color: var(--on-hot);
+  border-color: var(--primary);
+  background-color: var(--primary-container);
+  box-shadow: inset 0 0 0 1px var(--primary);
+  color: var(--on-primary-container);
 }
 
 :focus-visible {
-  outline: 3px solid var(--hot);
+  outline: 2px solid var(--interactive-outline);
   outline-offset: 2px;
 }
 
@@ -98,7 +112,8 @@ button[aria-pressed='true'] {
 }
 
 .alert {
-  background: #fff;
+  border: 1px solid var(--error);
+  background: var(--surface);
   color: var(--error);
   border-radius: 8px;
   padding: 10px 14px;

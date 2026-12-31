@@ -81,8 +81,8 @@
     margin-left: 3px;
   }
   .main {
-    background: var(--hot);
-    color: var(--on-hot);
+    border-top: 1px solid var(--outline);
+    background: var(--surface);
   }
   .main dl {
     grid-template-columns: repeat(3, auto);
@@ -98,7 +98,8 @@
     font-size: clamp(44px, 12vw, 116px);
   }
   .sub {
-    background: var(--deep);
+    border-block: 1px solid var(--outline);
+    background: var(--surface);
   }
   .sub dl {
     grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
@@ -109,7 +110,7 @@
     font-size: 14px;
   }
   .sub dt {
-    color: var(--ice);
+    color: var(--on-surface-muted);
   }
   .sub .num {
     font-size: 29px;

@@ -81,9 +81,9 @@
     <section class="wrap picker">
       <GroupPicker :log="log" :playback="playback" />
       <div v-if="!saved" class="buttons">
-        <FilePicker class="button" @pick="pick($event, true)">GPXを追加</FilePicker>
-        <FilePicker class="button" @pick="pick($event, false)">開き直す</FilePicker>
-        <span v-if="busy" role="status">読み込んでいます…</span>
+        <FilePicker class="button outlined" @pick="pick($event, true)">GPXを追加</FilePicker>
+        <FilePicker class="button outlined" @pick="pick($event, false)">開き直す</FilePicker>
+        <span v-if="busy" class="busy" role="status">読み込んでいます…</span>
       </div>
     </section>
 
@@ -129,7 +129,7 @@
     padding-top: 22px;
   }
   header > p:not(.alert) {
-    color: var(--ice);
+    color: var(--on-surface-muted);
   }
   header .alert {
     margin-top: 10px;
@@ -143,18 +143,20 @@
     border: 0;
     border-bottom: 2px solid transparent;
     background: none;
-    color: #fff;
-    font-weight: 900;
+    color: var(--on-surface);
+    font-weight: 700;
     font-size: clamp(30px, 6.4vw, 54px);
     line-height: 1.2;
   }
-  h1 input:hover,
+  h1 input:hover {
+    border-color: var(--on-surface-muted);
+  }
   h1 input:focus {
-    border-color: var(--ice);
+    border-color: var(--interactive-outline);
     outline: 0;
   }
   h1 input::placeholder {
-    color: #fff;
+    color: inherit;
     opacity: 1;
   }
   .buttons {
@@ -164,18 +166,12 @@
     gap: 6px;
     margin-top: 8px;
   }
-  .buttons button:not([aria-pressed='true']),
-  .button {
-    background: var(--deep);
-  }
   .button {
     display: inline-flex;
     align-items: center;
-    min-height: 44px;
-    padding: 0 16px;
-    border-radius: 8px;
-    font-weight: 700;
-    font-size: 15px;
+  }
+  .busy {
+    color: var(--primary);
   }
   .map {
     width: min(100% - 2 * max(16px, 4vw), 1240px - 2 * max(16px, 4vw));
@@ -193,17 +189,14 @@
       width: 100%;
     }
   }
-  .sheet {
-    background: #fff;
-    color: var(--ink);
-  }
   .sheet .wrap {
     display: grid;
     gap: 40px;
     padding-block: clamp(34px, 5vw, 60px);
   }
   .data {
-    background: var(--deep);
+    border-block: 1px solid var(--outline);
+    background: var(--surface);
   }
   .data .wrap {
     display: grid;
@@ -214,7 +207,7 @@
   footer {
     padding-block: 30px;
     font-size: 14px;
-    color: var(--ice);
+    color: var(--on-surface-muted);
   }
   footer p {
     max-width: 60em;

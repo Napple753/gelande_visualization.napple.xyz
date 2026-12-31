@@ -2,6 +2,7 @@
   import { computed } from 'vue';
   import type { DayGroup, Log, Run } from '@/core/index.ts';
   import { clock, integer, shortDate } from '@/lib/format.ts';
+  import { COLOR } from '@/scene/style.ts';
 
   const props = defineProps<{ log: Log }>();
   const isTrip = computed(() => props.log.kind === 'trip');
@@ -54,7 +55,7 @@
 
 <style scoped>
   p {
-    color: var(--muted);
+    color: var(--on-surface-muted);
     margin-top: 6px;
   }
   table {
@@ -65,11 +66,11 @@
   th {
     font-size: 13px;
     text-align: left;
-    color: var(--muted);
+    color: var(--on-surface-muted);
     padding: 6px 8px 6px 0;
   }
   td {
-    border-top: 1px solid var(--rule);
+    border-top: 1px solid var(--outline);
     padding: 9px 8px 9px 0;
   }
   td:nth-child(2) {
@@ -85,11 +86,13 @@
   i {
     display: block;
     height: 8px;
-    background: var(--blue);
+    background: v-bind('COLOR.run');
+    /* 暗い画面でも、滑走の青が背景に沈まないようにする。 */
+    box-shadow: 0 0 0 1px var(--on-surface-muted);
     border-radius: 0 4px 4px 0;
     margin-top: 5px;
   }
   .hot i {
-    background: var(--hot);
+    background: var(--data-hot);
   }
 </style>

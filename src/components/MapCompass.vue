@@ -56,14 +56,14 @@
     height: 56px;
   }
   .side {
-    fill: #7189dd;
+    fill: var(--map-compass-edge);
   }
   .face {
-    fill: #050e38;
-    stroke: #7189dd;
+    fill: var(--map-sky);
+    stroke: var(--map-compass-edge);
   }
   text {
-    fill: #fff;
+    fill: var(--on-map);
     font-weight: 700;
     font-size: 10px;
     text-anchor: middle;

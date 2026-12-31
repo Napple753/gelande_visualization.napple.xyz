@@ -232,7 +232,8 @@
     max-height: max(420px, 86svh);
     overflow: hidden;
     border-radius: 14px;
-    background: linear-gradient(#0f2fae, #0b2590);
+    background: linear-gradient(var(--map-sky), var(--map-ground));
+    color: var(--on-map);
     user-select: none;
     -webkit-user-select: none;
   }
@@ -267,7 +268,9 @@
     gap: 0 14px;
     padding: 4px 12px;
     border-radius: 8px;
-    background: rgb(5 14 56 / 72%);
+    border: 1px solid var(--outline);
+    background: var(--surface);
+    color: var(--on-surface);
     font-size: 14px;
   }
   .live b {
@@ -277,8 +280,6 @@
   .now {
     display: grid;
     min-width: 12em;
-    /* 下に来た地図の名前が、透けて重ならないようにする。 */
-    background: rgb(5 14 56);
     white-space: nowrap;
   }
   .now b {
@@ -290,7 +291,7 @@
     position: absolute;
     inset: auto 0 0;
     padding: 34px 8px max(6px, env(safe-area-inset-bottom));
-    background: linear-gradient(transparent, rgb(5 14 56 / 88%) 62%);
+    background: linear-gradient(transparent, var(--map-scrim) 62%);
     transition: opacity 0.25s;
     /* 上の余白では、下の地図を触れるようにする。 */
     pointer-events: none;
@@ -322,10 +323,13 @@
     min-width: 44px;
     height: 44px;
     padding: 0 8px;
-    background: none;
+    border-color: transparent;
+    background-color: transparent;
+    color: inherit;
   }
-  .row button:hover {
-    background: rgb(255 255 255 / 16%);
+  .row > button:focus-visible,
+  .rate > button:focus-visible {
+    outline-color: var(--map-accent);
   }
   .row button:focus-visible {
     outline-offset: -3px;
@@ -343,7 +347,7 @@
     white-space: nowrap;
   }
   .end {
-    color: var(--ice);
+    color: var(--on-map-muted);
   }
   .rate {
     position: relative;
@@ -352,10 +356,13 @@
     position: absolute;
     right: 0;
     bottom: 48px;
+    z-index: 1;
     display: grid;
     padding: 4px;
+    border: 1px solid var(--outline);
     border-radius: 10px;
-    background: rgb(5 14 56 / 94%);
+    background: var(--surface);
+    color: var(--on-surface);
   }
   .panel {
     position: absolute;
@@ -365,14 +372,18 @@
     max-height: calc(100% - 100px);
     z-index: 1;
     overflow-y: auto;
+    border: 1px solid var(--outline);
     border-radius: 10px;
-    background: rgb(5 14 56 / 94%);
+    background: var(--surface);
+    color: var(--on-surface);
   }
-  .menu button {
+  .rate .menu button {
     min-width: 76px;
   }
   .menu button[aria-pressed='true'] {
-    background: var(--hot);
+    border-color: var(--primary);
+    background-color: var(--primary-container);
+    color: var(--on-primary-container);
   }
   @media (max-width: 600px) {
     .player:not(.expanded) {

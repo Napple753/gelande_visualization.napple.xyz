@@ -1,0 +1,44 @@
+/*
+ * UI の色の正本。値は map.napple.xyz の src/theme/palette.ts(palette.light.ui / palette.dark.ui)に合わせる。
+ * 部品には色を直接書かず、ここの変数を使う。地図・グラフ・凡例の色は、テーマで変えないので data.css と
+ * src/scene/style.ts に分ける。
+ *
+ * --surface を変えるときは、CSS を読めない次の場所の theme-color も合わせる:
+ *   index.html、vite.savedPage.ts
+ */
+:root {
+  color-scheme: light;
+  --background: #f3f3ff;
+  --surface: #ffffff;
+  --primary: #2e6e32;
+  --on-primary: #ffffff;
+  /* 選択中・ドラッグ中 */
+  --primary-container: #dcefdc;
+  --on-primary-container: #0f3d14;
+  --error: #b00020;
+
+  /* 以下は参照元に無い、補助の色 */
+  --on-surface: #1a1a1a;
+  --on-surface-muted: #4c4c60;
+  /* 飾りの枠と区切り。参照元の hero-strong-border と同じ値。 */
+  --outline: #e0e0e0;
+  /* 操作に必要な境界とフォーカス。primary と同じ値。 */
+  --interactive-outline: #2e6e32;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --background: #0e0e24;
+    --surface: #1a1a40;
+    --primary: #8ed28f;
+    --on-primary: #0f3d14;
+    --primary-container: #2e4b30;
+    --on-primary-container: #c8efc9;
+    --error: #cf6679;
+    --on-surface: #ffffff;
+    --on-surface-muted: #c5c5d9;
+    --outline: #353557;
+    --interactive-outline: #8ed28f;
+  }
+}
