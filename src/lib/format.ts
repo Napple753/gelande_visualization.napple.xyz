@@ -34,11 +34,11 @@ export function fullDate(t: number): string {
 /** 題名もスキー場名も無い記録の見出し */
 export const defaultTitle = (days: number) => (days > 1 ? `${days}日間の滑走ログ` : '滑走ログ');
 
-/** 記録の日時。1 日なら時刻、複数日なら滑走した日数を添える。 */
-export function logWhen({ points, kind, groups }: Log): string {
+/** 記録の日時。1 日なら時刻を添え、複数日なら期間にする。 */
+export function logWhen({ points, kind }: Log): string {
   const [a, b] = [points[0].t, points[points.length - 1].t];
   return kind === 'trip'
-    ? `${fullDate(a)}–${fullDate(b)} 滑走${groups.length}日`
+    ? `${fullDate(a)}–${fullDate(b)}`
     : `${fullDate(a)} ${clock(a)}–${clock(b)}`;
 }
 

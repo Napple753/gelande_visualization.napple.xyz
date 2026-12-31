@@ -36,7 +36,10 @@
   const timeline = computed<Timeline>((last) => store.timeline.value ?? last!);
   const playback = usePlayback(log, timeline);
 
-  const when = computed(() => logWhen(log.value));
+  const when = computed(() => {
+    const { kind, groups } = log.value;
+    return logWhen(log.value) + (kind === 'trip' ? ` 滑走${groups.length}日` : '');
+  });
 
   function rename(e: Event) {
     const input = e.target as HTMLInputElement;
