@@ -1,9 +1,10 @@
-import type { CourseData, RoadData } from './format.ts';
+import type { AreaData, CourseData, RoadData } from './format.ts';
 
 /** データの置き場所(URL) */
 interface Urls {
   courses: string;
   roads: string;
+  areas: string;
 }
 
 let source: Urls | CourseData | null = null;
@@ -23,15 +24,16 @@ async function get<T>(url: string): Promise<T> {
 
 async function load(): Promise<CourseData | null> {
   if (!source || !('courses' in source)) return source;
-  const [courses, roads] = await Promise.all([
+  const [courses, roads, areas] = await Promise.all([
     get<CourseData>(source.courses),
-    // 道路が読み込めなくても、コースとリフトは出す。
+    // 道路や湖が読み込めなくても、コースとリフトは出す。
     get<RoadData>(source.roads).catch((e) => console.warn(e)),
+    get<AreaData>(source.areas).catch((e) => console.warn(e)),
   ]);
-  return { ...courses, roads: roads?.roads };
+  return { ...courses, roads: roads?.roads, water: areas?.water, parking: areas?.parking };
 }
 
-/** コース・リフト・道路のデータを読み込む。全国で 1 組のファイルなので、見ている場所は伝わらない。 */
+/** コース・リフト・道路などのデータを読み込む。全国で 1 組のファイルなので、見ている場所は伝わらない。 */
 export function loadCourses(): Promise<CourseData | null> {
   loading ??= load().catch((e) => {
     loading = null; // 次の機会に読み直せるようにする

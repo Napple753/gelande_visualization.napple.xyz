@@ -40,6 +40,14 @@ test('周辺のコースとリフトだけを取り出す', () => {
   expect(buildOverlay({ ...data, lifts: [], lines: [] }, log, area)).toBeNull();
 });
 
+test('範囲より広い湖も取り出し、離れた駐車場は除く', () => {
+  const area = { x0: -300, x1: 300, y0: -300, y1: 300 };
+  const areas = { water: [[square(0, 0, 5000)]], parking: [[square(50000, 0, 50)]] };
+  const overlay = buildOverlay({ ...data, ...areas }, log, area)!;
+  expect(overlay.water).toHaveLength(1);
+  expect(overlay.parking).toHaveLength(0);
+});
+
 test('並んだリフトを、近い組から 1 対 1 で対応づける', () => {
   const lift = (x: number): [{ x: number; y: number }, { x: number; y: number }] => [
     { x, y: 0 },

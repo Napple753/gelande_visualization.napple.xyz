@@ -1,4 +1,4 @@
-import { type CourseData, type Packed, unpack } from './format.ts';
+import { type CourseData, type Packed, type Rings, unpack } from './format.ts';
 
 export interface LatLonBox {
   south: number;
@@ -19,6 +19,7 @@ export function subsetCourses(data: CourseData, boxes: LatLonBox[]): CourseData 
       (b) => south <= b.north && north >= b.south && west <= b.east && east >= b.west
     );
   };
+  const keepRings = (rings: Rings) => rings.some(keep);
   return {
     ...data,
     lifts: data.lifts.filter(([, ends]) => keep(ends)),
@@ -26,5 +27,7 @@ export function subsetCourses(data: CourseData, boxes: LatLonBox[]): CourseData 
     polygons: data.polygons.filter(keep),
     resorts: data.resorts.filter(([, outline]) => keep(outline)),
     roads: data.roads?.filter(([, , line]) => keep(line)),
+    water: data.water?.filter(keepRings),
+    parking: data.parking?.filter(keepRings),
   };
 }

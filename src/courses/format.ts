@@ -21,6 +21,18 @@ export interface RoadData {
   roads: Road[];
 }
 
+/** 囲みの線の組。重なった所は抜く(湖の島など)。 */
+export type Rings = Packed[];
+
+/** スキー場の周辺の湖と駐車場。コースとは別のファイルに置く。 */
+export interface AreaData {
+  /** OpenStreetMap のデータの日時 */
+  date: string;
+  license: string;
+  water: Rings[];
+  parking: Rings[];
+}
+
 export interface CourseData {
   /** OpenStreetMap のデータの日時 */
   date: string;
@@ -35,6 +47,9 @@ export interface CourseData {
   resorts: [name: string, outline: Packed][];
   /** スキー場の周辺の道路。読み込めなかったときは無い。 */
   roads?: Road[];
+  /** スキー場の周辺の湖と駐車場。読み込めなかったときは無い。 */
+  water?: Rings[];
+  parking?: Rings[];
 }
 
 const UNIT = 1e5;
