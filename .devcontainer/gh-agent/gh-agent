@@ -29,7 +29,7 @@ usage() {
 
 in_repo() {
   git rev-parse --git-dir >/dev/null 2>&1 || {
-    echo "gh-agent: run this inside a worktree of gelande_visualization.napple.xyz" >&2
+    echo "gh-agent: run this inside a worktree of yukiato.napple.xyz" >&2
     exit 2
   }
 }

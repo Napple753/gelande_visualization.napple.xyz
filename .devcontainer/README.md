@@ -75,7 +75,7 @@ VS Code のサーバーは、Claude と同じユーザー `node` で動く。そ
    - **Actions は Read-only にとどめる。** 書き込みがあると、デプロイの手動実行やワークフローの再実行ができてしまう。
    - Where can this GitHub App be installed?: Only on this account
    - 作ったら、App の設定画面で Client ID を控え、Private keys の Generate a private key で秘密鍵(.pem)をダウンロードする。
-   - Install App から、`Napple753/gelande_visualization.napple.xyz` だけ(Only select repositories)にインストールする。
+   - Install App から、`Napple753/yukiato.napple.xyz` だけ(Only select repositories)にインストールする。
 3. **コンテナのターミナルで `gh-agent login` を実行する。**
    - Client ID(`Iv` で始まる)を入力し、続けて .pem の中身を `-----BEGIN` から `-----END` まで貼り付ける。貼り付けた鍵は画面に出ない。
    - login は、App がこのリポジトリにインストールされていること、発行したトークンでリポジトリを読めることを確かめ、bot の identity を書く。

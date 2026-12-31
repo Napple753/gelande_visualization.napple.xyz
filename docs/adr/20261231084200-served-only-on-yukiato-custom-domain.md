@@ -4,7 +4,7 @@ Date: 2026-12-31
 
 ## Status
 
-Accepted
+Superseded by [ADR 20261231085330](20261231085330-served-only-on-yukiato-napple-xyz.md), [ADR 20261231085331](20261231085331-repository-named-after-service-worker-name-kept.md)
 Supersedes: [ADR 20261230123601](20261230123601-served-only-on-custom-domain-with-hyphenated-hostname.md)
 
 ## Context

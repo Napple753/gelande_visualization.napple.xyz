@@ -130,10 +130,10 @@ RUN chmod 0755 /usr/local/bin/gh-agent /usr/local/libexec/gh-agent/core && \
   install -d -o ghagent -g ghagent -m 0755 /var/lib/gh-agent && \
   echo "node ALL=(ghagent) NOPASSWD: /usr/local/libexec/gh-agent/core" > /etc/sudoers.d/node-gh-agent && \
   chmod 0440 /etc/sudoers.d/node-gh-agent && \
-  for u in git@github.com:Napple753/gelande_visualization.napple.xyz.git \
-    git@github.com:Napple753/gelande_visualization.napple.xyz \
-    https://github.com/Napple753/gelande_visualization.napple.xyz.git \
-    https://github.com/Napple753/gelande_visualization.napple.xyz; do \
+  for u in git@github.com:Napple753/yukiato.napple.xyz.git \
+    git@github.com:Napple753/yukiato.napple.xyz \
+    https://github.com/Napple753/yukiato.napple.xyz.git \
+    https://github.com/Napple753/yukiato.napple.xyz; do \
     git config --system --add url./var/lib/gh-agent/relay.git.insteadOf "$u"; \
   done && \
   git config --system --add safe.directory /var/lib/gh-agent/relay.git
