@@ -9,6 +9,8 @@ export interface Tag {
   text: string;
   kind?: 'lift' | 'road';
   position: Vector3;
+  /** 名前が指すものの上の点。山に隠れているかを調べる。 */
+  spots: Vector3[];
   /** 全体表示で日を絞ったとき、これらの日だけで見せる。 */
   groups?: number[];
 }
@@ -36,7 +38,7 @@ function pointTags({ points, groups, kind }: Log, nameOf: (date: string) => stri
 
 /** 見た目の設定で出すことにしている名前。先にあるものほど優先して置く。 */
 export function buildTags(
-  scene: Pick<SnowScene, 'liftNames' | 'roadNames' | 'labelPosition'>,
+  scene: Pick<SnowScene, 'liftNames' | 'roadNames' | 'labelPosition' | 'trackPosition'>,
   log: Log,
   nameOf: (date: string) => string,
   settings: Pick<DisplaySettings, 'pointNames' | 'liftNames' | 'roadNames'>
@@ -45,9 +47,13 @@ export function buildTags(
   const lifts = settings.liftNames ? scene.liftNames : [];
   const roads = settings.roadNames ? scene.roadNames : [];
   return [
-    ...points.map(({ text, index }) => ({ text, position: scene.labelPosition(index) })),
+    ...points.map(({ text, index }) => ({
+      text,
+      position: scene.labelPosition(index),
+      spots: [scene.trackPosition(index)],
+    })),
     ...lifts.map(({ name, ...rest }) => ({ text: name, kind: 'lift' as const, ...rest })),
-    ...roads.map(({ name, position }) => ({ text: name, kind: 'road' as const, position })),
+    ...roads.map(({ name, ...rest }) => ({ text: name, kind: 'road' as const, ...rest })),
   ];
 }
 

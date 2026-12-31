@@ -29,6 +29,7 @@ import { roadLayers } from './roadLines.ts';
 import { RoadMesh } from './roadMesh.ts';
 import { paintSnow, type SnowArt } from './snow.ts';
 import { BAR, COLOR, EXAGGERATION, FAST, type Widths } from './style.ts';
+import { sight } from './sight.ts';
 import type { Angle } from './slope.ts';
 import { sunAzimuth } from './sun.ts';
 import { travelCamera } from './travel.ts';
@@ -80,6 +81,17 @@ export interface Shot extends Angle {
 /** 光の向きがこれだけ変わったら、雪面を塗り直す(rad) */
 const LIGHT_STEP = Math.PI / 180;
 
+/** 地図に出す名前と、その場所 */
+interface MapName {
+  name: string;
+  position: Vector3;
+  /** 名前が指すものの上の点。山に隠れているかを調べる。 */
+  spots: Vector3[];
+}
+
+/** 道路の名前では、名前を置く場所からこの距離(m)までの道が見えるかを調べる。 */
+const ROAD_NEAR = 250;
+
 const flat = (o: MeshBasicMaterialParameters) => new MeshBasicMaterial(o);
 
 export class SnowScene {
@@ -103,9 +115,10 @@ export class SnowScene {
   private readonly terrain: Terrain;
   private readonly log: Log;
   /** 乗ったリフトの名前と、その場所。group は、全体表示で乗った日(1 から)。 */
-  readonly liftNames: { name: string; position: Vector3; groups: number[] }[] = [];
+  readonly liftNames: (MapName & { groups: number[] })[] = [];
   /** 主な道路の名前と、その場所 */
-  readonly roadNames: { name: string; position: Vector3 }[];
+  readonly roadNames: MapName[];
+  private readonly behind: ReturnType<typeof sight>;
   private readonly art: SnowArt;
   private readonly snow: CanvasTexture;
   private readonly trees: Mesh;
@@ -147,14 +160,26 @@ export class SnowScene {
       this.addLift(ends, big, true);
       const [a, b] = ends;
       const position = this.place({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, 24);
-      if (name) this.liftNames.push({ name, position, groups });
+      const spots = Array.from({ length: 11 }, (_, i) =>
+        this.place({ x: a.x + ((b.x - a.x) * i) / 10, y: a.y + ((b.y - a.y) * i) / 10 }, 15)
+      );
+      if (name) this.liftNames.push({ name, position, spots, groups });
     }
     for (const ends of others) this.addLift(ends, big, false);
     this.plan = { terrain, log, art: this.art.canvas, roads: layers, ridden, others };
-    this.roadNames = roadLabels(courses?.roads ?? [], terrain).map(({ name, place }) => ({
-      name,
-      position: this.place(place, 0),
-    }));
+    const roads = courses?.roads ?? [];
+    this.roadNames = roadLabels(roads, terrain).map(({ name, place }) => {
+      const near = roads
+        .filter((r) => r.name === name)
+        .flatMap((r) => r.points)
+        .filter((p) => Math.hypot(p.x - place.x, p.y - place.y) < ROAD_NEAR);
+      return {
+        name,
+        position: this.place(place, 0),
+        spots: [place, ...near].map((p) => this.place(p, 5)),
+      };
+    });
+    this.behind = sight(terrain);
 
     const { zMin, zMax } = log.summary;
     this.middle = new Vector3(
@@ -357,6 +382,16 @@ export class SnowScene {
   /** points[index] の上に立てるラベルの位置 */
   labelPosition(index: number) {
     return this.place(this.log.points[index], 48 * this.big);
+  }
+
+  /** points[index] の、軌跡の線の高さ */
+  trackPosition(index: number) {
+    return this.place(this.log.points[index], 15);
+  }
+
+  /** 名前が指すもののほとんどが、今のカメラから見て山の裏にある。 */
+  isBehind(spots: Vector3[]) {
+    return this.behind(spots, this.camera.position);
   }
 
   /** 拡大の上限。広い範囲ほど大きく拡大できる。 */

@@ -95,7 +95,8 @@
           group.value &&
           tag.groups &&
           !tag.groups.includes(group.value);
-        const at = !e || other ? null : toScreen(s, tag.position);
+        const behind = !flat.value && s.isBehind(tag.spots);
+        const at = !e || other || behind ? null : toScreen(s, tag.position);
         return { at, w: e?.offsetWidth ?? 0, h: e?.offsetHeight ?? 0, road: tag.kind === 'road' };
       })
     );

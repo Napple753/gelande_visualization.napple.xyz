@@ -166,12 +166,13 @@ export async function createFilm(source: FilmSource, options: VideoOptions): Pro
 
   function drawTags(toScreen: (v: Tag['position']) => { x: number; y: number } | null) {
     const wide = (options.flat ? plan : scene).toMeters(width) > NAMES_WITHIN;
-    const boxes = tags.map(({ text: value, kind, position }) => {
+    const boxes = tags.map(({ text: value, kind, position, spots }) => {
+      const behind = !options.flat && scene.isBehind(spots);
       const font = `700 ${kind === 'road' ? 11 : kind ? 12 : 13}px ${SANS}`;
       ctx.font = font;
       const w = ctx.measureText(value).width + (kind ? 12 : 16);
       return {
-        at: wide && kind ? null : toScreen(position),
+        at: (wide && kind) || behind ? null : toScreen(position),
         w,
         h: kind ? 18 : 21,
         road: kind === 'road',
