@@ -16,6 +16,7 @@
   import { buildTags, placeTags, type Tag } from '@/scene/labels.ts';
   import { PlanMap, type PlanView } from '@/scene/PlanMap.ts';
   import { slopeGuide, type SlopeGuide, turnTo } from '@/scene/slope.ts';
+  import { tagFont } from '@/scene/tagArt.ts';
   import { lineWidths } from '@/scene/style.ts';
   import { nightShade } from '@/scene/night.ts';
   import type { SnowScene, View } from '@/scene/SnowScene.ts';
@@ -84,22 +85,27 @@
   const toScreen = (s: SnowScene, v: Vector3) =>
     flat.value && plan ? plan.project({ x: v.x, y: -v.z }) : s.project(v);
 
+  /** 名前を置く。立体の図では、山に隠れる所が分かるように、図の中に描く。HTML の方は、大きさを測るためと読み上げのために残す。 */
   function showTags(s: SnowScene) {
     const { group } = props.playback;
     const elements = tagElements.value ?? [];
-    const placed = placeTags(
-      tags.value.map((tag, i) => {
-        const e = elements[i];
-        const other =
-          props.log.kind === 'trip' &&
-          group.value &&
-          tag.groups &&
-          !tag.groups.includes(group.value);
-        const behind = !flat.value && s.isBehind(tag.spots);
-        const at = !e || other || behind ? null : toScreen(s, tag.position);
-        return { at, w: e?.offsetWidth ?? 0, h: e?.offsetHeight ?? 0, road: tag.kind === 'road' };
-      })
-    );
+    const boxes = tags.value.map((tag, i) => {
+      const e = elements[i];
+      const other =
+        props.log.kind === 'trip' && group.value && tag.groups && !tag.groups.includes(group.value);
+      const behind = !flat.value && s.isBehind(tag.spots);
+      const at = !e || other || behind ? null : toScreen(s, tag.position);
+      return { at, w: e?.offsetWidth ?? 0, h: e?.offsetHeight ?? 0, road: tag.kind === 'road' };
+    });
+    const placed = placeTags(boxes);
+    if (!flat.value)
+      s.drawLabels(
+        placed.flatMap((p, i) => {
+          const [tag, { at, w, h }] = [tags.value[i], boxes[i]];
+          return p && at ? [{ tag, font: tagFont(tag.kind, 14), w, h, at, placed: p }] : [];
+        }),
+        night.value
+      );
     let path = '';
     placed.forEach((p, i) => {
       const e = elements[i];
@@ -301,11 +307,17 @@
       (tags.value = scene.value ? buildTags(scene.value, props.log, nameOf, display.settings) : []),
     { immediate: true }
   );
+  // 使わなくなった札の絵を残さない。
+  watch(tags, () => scene.value?.refreshLabels());
   // 隠れている間はラベルの大きさを測れないので、表示してから置き直す。
   watch([tags, status], draw, { flush: 'post' });
   // 書体は使う文字が出てから読み込まれ、ラベルの大きさが変わる。読み込むたびに置き直す。
-  onMounted(() => document.fonts?.addEventListener('loadingdone', draw));
-  onBeforeUnmount(() => document.fonts?.removeEventListener('loadingdone', draw));
+  function onFonts() {
+    scene.value?.refreshLabels();
+    draw();
+  }
+  onMounted(() => document.fonts?.addEventListener('loadingdone', onFonts));
+  onBeforeUnmount(() => document.fonts?.removeEventListener('loadingdone', onFonts));
   const { position, playing, group, travel, time } = props.playback;
   /** 地図にかける、夜の暗さ */
   const night = computed(() => nightShade(time.value, props.log, travel.value?.progress ?? null));
@@ -397,12 +409,18 @@
       @pointerup="onUp"
       @pointercancel="onUp"
     ></canvas>
-    <div v-if="night" class="night" :style="{ opacity: night }"></div>
+    <div v-if="flat && night" class="night" :style="{ opacity: night }"></div>
     <p v-if="status" class="status" role="status">{{ status }}</p>
     <!-- v-show は表示の切り替えが遅れ、ラベルを置く時点で大きさを測れない。 -->
     <div class="overlay" :style="{ display: status ? 'none' : 'block' }">
-      <svg aria-hidden="true"><path :d="leads" /></svg>
-      <span v-for="(t, i) in tags" :key="i" ref="tagElements" :class="t.kind">{{ t.text }}</span>
+      <svg aria-hidden="true" :class="{ measured: !flat }"><path :d="leads" /></svg>
+      <span
+        v-for="(t, i) in tags"
+        :key="i"
+        ref="tagElements"
+        :class="[t.kind, { measured: !flat }]"
+        >{{ t.text }}</span
+      >
       <!-- 線やラベルに隠れないように、最後に置いて一番手前に出す。 -->
       <i v-if="marker" :style="{ transform: `translate(${marker.x}px, ${marker.y}px)` }"></i>
     </div>
@@ -505,6 +523,9 @@
     font-size: 14px;
     line-height: 1.3;
     white-space: nowrap;
+  }
+  .overlay .measured {
+    opacity: 0;
   }
   .overlay .lift {
     padding: 1px 6px;

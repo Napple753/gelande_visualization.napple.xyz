@@ -23,6 +23,7 @@ import { type Head, Kind, type Log, type PlotPoint, walkSpans } from '@/core/ind
 import { liftsToDraw } from '@/courses/lifts.ts';
 import { type CourseOverlay, type Place, roadLabels } from '@/courses/overlay.ts';
 import { sampleGrid, type Terrain } from '@/terrain/terrain.ts';
+import { type Label, LabelLayer } from './LabelLayer.ts';
 import { forest, tube, TUBE_INDICES, tubePositions } from './meshes.ts';
 import type { PlanSource } from './PlanMap.ts';
 import { roadLayers } from './roadLines.ts';
@@ -118,6 +119,7 @@ export class SnowScene {
   readonly liftNames: (MapName & { groups: number[] })[] = [];
   /** 主な道路の名前と、その場所 */
   readonly roadNames: MapName[];
+  private readonly labels: LabelLayer;
   private readonly behind: ReturnType<typeof sight>;
   private readonly art: SnowArt;
   private readonly snow: CanvasTexture;
@@ -135,6 +137,7 @@ export class SnowScene {
     compact: boolean
   ) {
     this.renderer = renderer;
+    this.labels = new LabelLayer(renderer);
     this.terrain = terrain;
     this.log = log;
     const { span } = terrain;
@@ -482,6 +485,20 @@ export class SnowScene {
     this.renderer.render(this.scene, camera);
   }
 
+  /**
+   * 描いたばかりの地図に、夜の暗さ(0〜1)と名前を重ねる。名前は、山の裏になった部分だけを透かす。
+   * 奥行きの記録を使うので、render か shoot のすぐ後に呼ぶ。
+   */
+  drawLabels(labels: Label[], night: number) {
+    if (!this.width || !this.height) return;
+    this.labels.draw(this.camera, { width: this.width, height: this.height }, labels, night);
+  }
+
+  /** 書体を読み込んだ後に、名前を描き直させる。 */
+  refreshLabels() {
+    this.labels.clear();
+  }
+
   /** 画面上の長さ(px)を、地上の長さ(m)に直す。遠近があるので、図の中央での目安になる。 */
   toMeters(pixels: number) {
     const { fov, position } = this.camera;
@@ -497,6 +514,7 @@ export class SnowScene {
   }
 
   dispose() {
+    this.labels.dispose();
     this.scene.traverse((o: Object3D) => {
       if (!(o instanceof Mesh)) return;
       o.geometry.dispose();

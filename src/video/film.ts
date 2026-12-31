@@ -6,6 +6,7 @@ import { buildTags, placeTags, type Tag } from '@/scene/labels.ts';
 import { PlanMap } from '@/scene/PlanMap.ts';
 import { createRenderer, type Shot, SnowScene } from '@/scene/SnowScene.ts';
 import { slopeAt } from '@/scene/slope.ts';
+import { mapColor as color, paintTag, SANS, tagFont } from '@/scene/tagArt.ts';
 import { lineWidths } from '@/scene/style.ts';
 import { nightShade } from '@/scene/night.ts';
 import type { DisplaySettings } from '@/state/display.ts';
@@ -22,7 +23,6 @@ const VALUE_STEP = 6;
 /** 画面の幅がこれより広い範囲(m)を映すときは、名前が積み重なるので、リフトと道路の名前を出さない。 */
 const NAMES_WITHIN = 9000;
 const CREDIT = '地形: 国土地理院 標高タイルを加工 / コース等: © OpenStreetMap contributors';
-const SANS = "'Zen Kaku Gothic New', sans-serif";
 const DIGITS = "'Barlow Condensed', 'Zen Kaku Gothic New', sans-serif";
 
 export interface FilmSource {
@@ -64,8 +64,6 @@ export async function createFilm(source: FilmSource, options: VideoOptions): Pro
   // 縮めて描く小さな文字の字間が、画素に揃えられて乱れないようにする。
   ctx.textRendering = 'geometricPrecision';
 
-  const style = getComputedStyle(document.documentElement);
-  const color = (name: string) => style.getPropertyValue(`--${name}`).trim();
   const sky = ctx.createLinearGradient(0, 0, 0, height);
   sky.addColorStop(0, color('map-sky'));
   sky.addColorStop(1, color('map-ground'));
@@ -164,45 +162,36 @@ export async function createFilm(source: FilmSource, options: VideoOptions): Pro
     ctx.fillText(value, x, y);
   };
 
-  function drawTags(toScreen: (v: Tag['position']) => { x: number; y: number } | null) {
+  function layTags(toScreen: (v: Tag['position']) => { x: number; y: number } | null) {
     const wide = (options.flat ? plan : scene).toMeters(width) > NAMES_WITHIN;
-    const boxes = tags.map(({ text: value, kind, position, spots }) => {
-      const behind = !options.flat && scene.isBehind(spots);
-      const font = `700 ${kind === 'road' ? 11 : kind ? 12 : 13}px ${SANS}`;
+    const boxes = tags.map((tag) => {
+      const { kind } = tag;
+      const behind = !options.flat && scene.isBehind(tag.spots);
+      const font = tagFont(kind, 13);
       ctx.font = font;
-      const w = ctx.measureText(value).width + (kind ? 12 : 16);
-      return {
-        at: (wide && kind) || behind ? null : toScreen(position),
-        w,
-        h: kind ? 18 : 21,
-        road: kind === 'road',
-        font,
-      };
+      const w = ctx.measureText(tag.text).width + (kind ? 12 : 16);
+      const at = (wide && kind) || behind ? null : toScreen(tag.position);
+      return { tag, font, at, w, h: kind ? 18 : 21, road: kind === 'road' };
     });
-    const placed = placeTags(boxes);
+    return placeTags(boxes).flatMap((placed, i) => {
+      const { at, ...box } = boxes[i];
+      return placed && at ? [{ ...box, at, placed }] : [];
+    });
+  }
+
+  /** 平面の図に名前を重ねる。立体の図では、図の中に描く。 */
+  function drawTags(labels: ReturnType<typeof layTags>) {
     ctx.strokeStyle = color('on-map');
     ctx.lineWidth = 1.5;
     ctx.beginPath();
-    for (const p of placed) {
-      if (!p?.lead) continue;
-      ctx.moveTo(p.lead.x, p.lead.from);
-      ctx.lineTo(p.lead.x, p.lead.to);
+    for (const { placed } of labels) {
+      if (!placed.lead) continue;
+      ctx.moveTo(placed.lead.x, placed.lead.from);
+      ctx.lineTo(placed.lead.x, placed.lead.to);
     }
     ctx.stroke();
-    placed.forEach((p, i) => {
-      if (!p) return;
-      const { w, h, font } = boxes[i];
-      const { kind, text: value } = tags[i];
-      ctx.fillStyle = color(
-        kind === 'road' ? 'map-road-label' : kind === 'lift' ? 'map-label' : 'map-ink'
-      );
-      ctx.beginPath();
-      ctx.roundRect(p.x, p.y, w, h, 4);
-      ctx.fill();
-      ctx.textBaseline = 'middle';
-      text(value, p.x + w / 2, p.y + h / 2, font, color(kind ? 'map-ink' : 'on-map'), 'center');
-      ctx.textBaseline = 'alphabetic';
-    });
+    for (const { tag, font, placed, w, h } of labels)
+      paintTag(ctx, tag, font, { x: placed.x, y: placed.y, w, h });
   }
 
   function drawMarker({ x, y }: { x: number; y: number }) {
@@ -269,6 +258,9 @@ export async function createFilm(source: FilmSource, options: VideoOptions): Pro
     const travel = moments[frame]?.travel ?? null;
     const time = times[Math.min(frame, playing - 1)];
     scene.light(time);
+    const night = nightShade(time, log, travel);
+    const toScreen = (v: Tag['position']) =>
+      options.flat ? plan.project({ x: v.x, y: -v.z }) : scene.project(v);
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
     ctx.fillStyle = sky;
     ctx.fillRect(0, 0, width, height);
@@ -282,6 +274,12 @@ export async function createFilm(source: FilmSource, options: VideoOptions): Pro
         roads: display.roads,
       });
       ctx.drawImage(plan.canvas, 0, 0, width, height);
+      // 夜の暗さ。名前や値は読めるように、地図だけにかける。
+      ctx.globalAlpha = night;
+      ctx.fillStyle = color('map-ground');
+      ctx.fillRect(0, 0, width, height);
+      ctx.globalAlpha = 1;
+      drawTags(layTags(toScreen));
     } else {
       const last = shots[playing - 1];
       // 引き終えてから、しばらく止めて見せる。
@@ -289,19 +287,9 @@ export async function createFilm(source: FilmSource, options: VideoOptions): Pro
         ? between(last, whole, Math.min(1, (frame - playing + 1) / (ending * 0.6)))
         : shots[frame];
       scene.shoot(head, full, shot);
+      scene.drawLabels(layTags(toScreen), night);
       ctx.drawImage(renderer.domElement, 0, 0, width, height);
     }
-    const night = nightShade(time, log, travel);
-    if (night) {
-      // 夜の暗さ。名前や値は読めるように、地図だけにかける。
-      ctx.globalAlpha = night;
-      ctx.fillStyle = color('map-ground');
-      ctx.fillRect(0, 0, width, height);
-      ctx.globalAlpha = 1;
-    }
-    const toScreen = (v: Tag['position']) =>
-      options.flat ? plan.project({ x: v.x, y: -v.z }) : scene.project(v);
-    drawTags(toScreen);
     const marker = full || travel !== null ? null : toScreen(scene.headPosition(head));
     if (marker) drawMarker(marker);
     drawTexts(Math.floor(frame / VALUE_STEP) * VALUE_STEP, full);
