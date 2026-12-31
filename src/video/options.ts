@@ -10,6 +10,12 @@ export interface VideoOptions {
   flat: boolean;
 }
 
+export const SHAPES: { value: Shape; label: string }[] = [
+  { value: 'square', label: 'スクエア' },
+  { value: 'portrait', label: '縦長' },
+  { value: 'landscape', label: '横長' },
+];
+
 /** 縦 ÷ 横 */
 const RATIO: Record<Shape, number> = { square: 1, portrait: 16 / 9, landscape: 9 / 16 };
 
@@ -28,11 +34,14 @@ export function sizeOf({ shape, width }: Pick<VideoOptions, 'shape' | 'width'>) 
   return { width: even(width), height: even(width * RATIO[shape]) };
 }
 
+const within = (v: number, { min, max }: { min: number; max: number }) =>
+  Number.isFinite(v) && v >= min && v <= max;
+
+export const isWidth = (width: number) => within(width, WIDTH);
+
 /** 入力した値が、書き出せる範囲にある */
 export const isValid = ({ width, seconds }: VideoOptions) =>
-  [[width, WIDTH] as const, [seconds, SECONDS] as const].every(
-    ([v, { min, max }]) => Number.isFinite(v) && v >= min && v <= max
-  );
+  isWidth(width) && within(seconds, SECONDS);
 
 /** 終わりに全体を見せる時間(秒) */
 export const endingOf = (seconds: number) => Math.min(3, seconds * 0.2);

@@ -1,4 +1,4 @@
-import { dateKey, JST } from '@/core/index.ts';
+import { dateKey, JST, type Log } from '@/core/index.ts';
 
 const jst = (t: number) => new Date((t + JST) * 1000);
 
@@ -29,6 +29,18 @@ export const monthDay = (key: string) => `${+key.slice(5, 7)}月${+key.slice(8)}
 export function fullDate(t: number): string {
   const d = jst(t);
   return `${d.getUTCFullYear()}年${monthDay(dateKey(t))}(${'日月火水木金土'[d.getUTCDay()]})`;
+}
+
+/** スキー場名が分からない記録の見出し */
+export const logTitle = ({ kind, groups }: Log) =>
+  kind === 'trip' ? `${groups.length}日間の滑走ログ` : '滑走ログ';
+
+/** 記録の日時。1 日なら時刻、複数日なら滑走した日数を添える。 */
+export function logWhen({ points, kind, groups }: Log): string {
+  const [a, b] = [points[0].t, points[points.length - 1].t];
+  return kind === 'trip'
+    ? `${fullDate(a)}–${fullDate(b)} 滑走${groups.length}日`
+    : `${fullDate(a)} ${clock(a)}–${clock(b)}`;
 }
 
 /** 12/30 9:05–15:10。日をまたぐときは終わりにも日付を付ける。 */

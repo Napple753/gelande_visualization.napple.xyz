@@ -16,6 +16,7 @@ interface Events {
   save_html: { result: 'ok' | 'error' };
   save_gpx: undefined;
   save_video: { result: 'ok' | 'error' };
+  save_image: { result: 'ok' | 'error' };
   app_install: undefined;
 }
 

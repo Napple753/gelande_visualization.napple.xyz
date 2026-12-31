@@ -1,0 +1,62 @@
+/* 画像と動画の書き出しの画面に共通の見た目 */
+section {
+  display: grid;
+  align-content: start;
+  justify-items: start;
+  gap: 10px;
+}
+p:not(.alert) {
+  color: var(--on-surface-muted);
+  font-size: 15px;
+}
+fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+legend,
+label {
+  padding: 0;
+  font-weight: 700;
+  font-size: 14px;
+}
+.choices,
+.numbers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.choices {
+  margin-top: 4px;
+}
+.numbers {
+  gap: 16px;
+}
+label {
+  display: grid;
+  gap: 4px;
+}
+input {
+  width: 8em;
+  min-height: 44px;
+  padding: 0 10px;
+  border: 1px solid var(--interactive-outline);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--on-surface);
+  font: inherit;
+}
+.primary,
+.outlined {
+  min-height: 48px;
+}
+progress {
+  width: 100%;
+  accent-color: var(--primary);
+}
+video,
+img {
+  max-width: 100%;
+  max-height: 480px;
+  border-radius: 8px;
+}

@@ -1,7 +1,7 @@
 <script setup lang="ts">
   import { computed, defineAsyncComponent, ref } from 'vue';
   import type { Log, Timeline } from '@/core/index.ts';
-  import { clock, fullDate, monthDay } from '@/lib/format.ts';
+  import { logTitle, logWhen, monthDay } from '@/lib/format.ts';
   import { isSavedPage } from '@/saved/template.ts';
   import { usePlayback } from '@/state/playback.ts';
   import { ALL, useSkiLog } from '@/state/skiLog.ts';
@@ -20,7 +20,10 @@
 
   // 保存したページは見るためのもので、読み込みや保存の操作は出さない。
   const saved = isSavedPage();
-  // 保存したページには、動画を作るコードも入れない。
+  // 保存したページには、画像や動画を作るコードも入れない。
+  const ImagePanel = import.meta.env.SAVED_PAGE
+    ? null
+    : defineAsyncComponent(() => import('./ImagePanel.vue'));
   const VideoPanel = import.meta.env.SAVED_PAGE
     ? null
     : defineAsyncComponent(() => import('./VideoPanel.vue'));
@@ -33,15 +36,9 @@
   const timeline = computed<Timeline>((last) => store.timeline.value ?? last!);
   const playback = usePlayback(log, timeline);
 
-  const when = computed(() => {
-    const { points, kind, groups } = log.value;
-    const [a, b] = [points[0].t, points[points.length - 1].t];
-    return kind === 'trip'
-      ? `${fullDate(a)}–${fullDate(b)} 滑走${groups.length}日`
-      : `${fullDate(a)} ${clock(a)}–${clock(b)}`;
-  });
+  const when = computed(() => logWhen(log.value));
   const placeholder = computed(() =>
-    log.value.kind === 'trip' ? `${log.value.groups.length}日間の滑走ログ` : 'スキー場名を入力'
+    log.value.kind === 'trip' ? logTitle(log.value) : 'スキー場名を入力'
   );
 
   function rename(e: Event) {
@@ -118,6 +115,7 @@
       <div class="wrap">
         <FilePanel v-if="!saved" />
         <SavePanel />
+        <component :is="ImagePanel" v-if="ImagePanel && !saved" />
         <component :is="VideoPanel" v-if="VideoPanel && !saved" />
       </div>
     </section>

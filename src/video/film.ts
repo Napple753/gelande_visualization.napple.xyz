@@ -17,13 +17,13 @@ import { schedule } from './schedule.ts';
 
 export const FPS = 30;
 /** 短い方の辺を、この長さ(px)の画面とみなして描く。大きさを変えても、文字や線の見え方が変わらない。 */
-const SHORT = 480;
+export const SHORT = 480;
 /** 速度などの値を変える間隔(コマ)。毎コマ変えると読めない。 */
 const VALUE_STEP = 6;
 /** 画面の幅がこれより広い範囲(m)を映すときは、名前が積み重なるので、リフトと道路の名前を出さない。 */
 const NAMES_WITHIN = 9000;
-const CREDIT = '地形: 国土地理院 標高タイルを加工 / コース等: © OpenStreetMap contributors';
-const DIGITS = "'Barlow Condensed', 'Zen Kaku Gothic New', sans-serif";
+export const CREDIT = '地形: 国土地理院 標高タイルを加工 / コース等: © OpenStreetMap contributors';
+export const DIGITS = "'Barlow Condensed', 'Zen Kaku Gothic New', sans-serif";
 
 export interface FilmSource {
   log: Log;
