@@ -1,7 +1,7 @@
 <script setup lang="ts">
   import { computed, ref } from 'vue';
-  import type { Log, Timeline } from '@/core/index.ts';
-  import { hms, shortDate } from '@/lib/format.ts';
+  import { type Log, timeAt, type Timeline } from '@/core/index.ts';
+  import { dateTime } from '@/lib/format.ts';
   import type { Playback } from '@/state/playback.ts';
 
   const props = defineProps<{ log: Log; timeline: Timeline; playback: Playback; label: string }>();
@@ -18,6 +18,8 @@
   // ---- 指している場所の案内 ----
   /** つまみの半径(px)。左右の端で、つまみの中心がこの分だけ内側に来る。 */
   const RADIUS = 8;
+  /** 案内の幅の半分(px)。端でも切れない位置に置くのに使う。 */
+  const TIP = 78;
   const hover = ref<{ x: number; width: number; value: number } | null>(null);
   function onMove(e: PointerEvent) {
     const { left, width } = (e.currentTarget as HTMLElement).getBoundingClientRect();
@@ -29,11 +31,10 @@
     if (!hover.value) return null;
     const { x, width, value } = hover.value;
     const index = chapters.value.findLastIndex((c) => c.start <= value);
-    const g = props.log.groups[index];
     return {
-      text: `${g && 'date' in g ? shortDate(g.date) : `${index + 1}本目`} ${hms(value)}`,
+      text: dateTime(timeAt(props.log, props.timeline, value)),
       // 端でも切れないようにする。
-      left: `${Math.max(52, Math.min(width - 52, x))}px`,
+      left: `${Math.max(TIP, Math.min(width - TIP, x))}px`,
       index,
     };
   });
@@ -159,6 +160,7 @@
     font-weight: 700;
     font-size: 13px;
     line-height: 1.4;
+    font-variant-numeric: tabular-nums;
     white-space: nowrap;
     pointer-events: none;
   }

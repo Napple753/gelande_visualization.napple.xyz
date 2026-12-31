@@ -10,6 +10,7 @@ import {
   mergeFiles,
   parseGpx,
   splitDays,
+  timeAt,
   type TimeRange,
   writeGpx,
 } from './index.ts';
@@ -160,6 +161,11 @@ test('全体表示は日ごとの合計になり、再生は休憩や日の区�
   }
   expect(headAt(trip, timeline, timeline.playEnd).index).toBe(trip.points.length - 1);
   expect(headAt(trip, timeline, 0).index).toBe(0);
+
+  // 縮めた停止の間も、日と日の間も、記録の時刻に戻る。
+  const last = trip.points.findIndex((q) => q.k === Kind.dayBreak);
+  timeline.play.forEach((u, i) => expect(timeAt(trip, timeline, u)).toBeCloseTo(trip.points[i].t));
+  expect(timeAt(trip, timeline, timeline.play[last] + 0.5)).toBe(trip.points[last].t);
 });
 
 test('宿での記録の方が長くても、座標の原点はスキー場の中になる', () => {

@@ -76,6 +76,14 @@ export function headAt({ points }: Log, { play }: Timeline, u: number): Head {
   };
 }
 
+/** 再生位置 u での時刻。縮めた停止の間も、実際の時刻に直す。日と日の間では、前の日の最後の時刻にする。 */
+export function timeAt({ points }: Log, { play }: Timeline, u: number): number {
+  const a = lowerIndex(points.length, (i) => play[i], u);
+  const f = Math.min(1, (u - play[a]) / (play[a + 1] - play[a] || 1));
+  if (f < 1 && points[a].k === Kind.dayBreak) return points[a].t;
+  return points[a].t + (points[a + 1].t - points[a].t) * f;
+}
+
 /** 徒歩・待ちの区間と、それが属する group(1 から。無ければ 0)。 */
 export function walkSpans({ points, groups }: Log): (Span & { group: number })[] {
   const ends = groups.map((g) => ('end' in g ? g.end : g.parts[g.parts.length - 1].b));

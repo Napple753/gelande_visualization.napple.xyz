@@ -37,6 +37,10 @@ export function timeSpan(a: number, b: number): string {
   return `${shortDate(ka)} ${clock(a)}–${ka === kb ? '' : `${shortDate(kb)} `}${clock(b)}`;
 }
 
+/** 2026/12/30 09:05:12 */
+export const dateTime = (t: number) =>
+  jst(Math.floor(t)).toISOString().slice(0, 19).replaceAll('-', '/').replace('T', ' ');
+
 /** 再生位置などの時間の長さ(01:02:03) */
 export function hms(seconds: number): string {
   const s = Math.floor(seconds);
