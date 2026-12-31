@@ -91,14 +91,14 @@ export class LabelLayer {
 
   /**
    * night は、地図にかける暗さ(0〜1)。名前は暗くしない。
-   * hidden は、札の指す場所が山の裏にあるか。
+   * clearance は、札の指す場所から、それを隠している山までの距離(m)。隠れていなければ Infinity。
    */
   draw(
     camera: PerspectiveCamera,
     { width, height }: { width: number; height: number },
     labels: Label[],
     night: number,
-    hidden: (label: Label) => boolean
+    clearance: (label: Label) => number
   ) {
     for (const q of this.quads.values()) q.mesh.visible = false;
     const forward = camera.getWorldDirection(new Vector3());
@@ -135,7 +135,8 @@ export class LabelLayer {
       const far = new Vector3().copy(tag.position).sub(camera.position).dot(forward);
       const depth = Math.max(camera.near * 1.1, far);
       // 指す場所が見えていれば、札が周りの斜面に埋まっていても、隠れたことにはしない。
-      const reach = hidden(label) ? 0 : 1e9;
+      // 裏にあれば、隠している山に届く前に地上に出る部分だけを、埋まっているとみなす。
+      const reach = Math.min(clearance(label), 1e9);
       const show = (q: Quad, box: { x: number; y: number; w: number; h: number }) => {
         put(q.mesh, box, depth);
         // 線の上に札を重ね、札どうしは後のものを上にする。

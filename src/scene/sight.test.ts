@@ -17,7 +17,7 @@ const terrain = {
   lowest: 0,
   span: 4000,
 } as Terrain;
-const { behind } = sight(terrain);
+const { behind, clearance } = sight(terrain);
 const at = (x: number) => ({ x, y: 15, z: 0 });
 const east = { x: 6000, y: 1500, z: 0 };
 
@@ -26,6 +26,15 @@ test('尾根の向こう側だけを、隠れているとみなす', () => {
   expect(behind([at(800)], east)).toBe(false);
   // 真上に近い所からは、向こう側も見える。
   expect(behind([at(-800)], { x: 500, y: 9000, z: 0 })).toBe(false);
+});
+
+test('隠している尾根までの距離を測る', () => {
+  const near = clearance(at(-800), east);
+  const far = clearance(at(-1500), east);
+  expect(near).toBeGreaterThan(200);
+  expect(near).toBeLessThan(500);
+  expect(far - near).toBeGreaterThan(500);
+  expect(clearance(at(800), east)).toBe(Infinity);
 });
 
 test('8 割が隠れるまでは、隠れたとみなさない', () => {

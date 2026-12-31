@@ -488,8 +488,8 @@ export class SnowScene {
   drawLabels(labels: Label[], night: number) {
     if (!this.width || !this.height) return;
     const { camera, width, height } = this;
-    const hidden = (label: Label) => this.sight.blocked(label.tag.position, camera.position);
-    this.labels.draw(camera, { width, height }, labels, night, hidden);
+    const clearance = (label: Label) => this.sight.clearance(label.tag.position, camera.position);
+    this.labels.draw(camera, { width, height }, labels, night, clearance);
   }
 
   /** 書体を読み込んだ後に、名前を描き直させる。 */
