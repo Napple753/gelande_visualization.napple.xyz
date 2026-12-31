@@ -20,7 +20,6 @@ export const COLOR = {
   walk: '#7189dd',
   tower: '#28365f',
   otherTower: '#8794bb',
-  station: '#ff5a36',
   roadEdge: '#4a5a8c',
   mainRoad: '#ffd97a',
   road: '#f4f1e6',

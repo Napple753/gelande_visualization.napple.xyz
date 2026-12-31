@@ -317,7 +317,7 @@ export class SnowScene {
     for (const end of [cable[0], cable[count]]) {
       const station = new Mesh(
         new BoxGeometry(20 * big, 13 * big, 14 * big),
-        flat({ color: COLOR.station })
+        flat({ color: COLOR.otherTower })
       );
       station.position.copy(end).y -= 8;
       this.scene.add(station);

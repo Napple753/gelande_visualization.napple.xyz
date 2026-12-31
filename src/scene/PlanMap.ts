@@ -206,7 +206,7 @@ export class PlanMap {
     this.stroke(slow, 4 * widths.run, COLOR.run);
     this.stroke(fast, 4 * widths.run, COLOR.fast);
 
-    ctx.fillStyle = COLOR.station;
+    ctx.fillStyle = COLOR.otherTower;
     for (const { ends } of ridden) {
       for (const end of ends) {
         const [x, y] = this.toScreen(end);
