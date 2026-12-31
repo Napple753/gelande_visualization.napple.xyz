@@ -1,4 +1,4 @@
-// 画像と動画の隅に描く、ロゴとサイトの場所。
+// 画像と動画の左上に描く、ロゴとサイトの場所。
 import icon from '../../public/icon.svg?inline';
 import { SANS } from '@/scene/tagArt.ts';
 import { SIDE } from './layout.ts';
@@ -20,7 +20,6 @@ export interface LogoStyle {
   width: number;
   /** 1 px あたりの、実際の画素数 */
   ratio: number;
-  align: 'left' | 'right';
   ink: string;
   /** 下に敷く色 */
   plate: string;
@@ -29,13 +28,13 @@ export interface LogoStyle {
 export function drawLogo(
   ctx: CanvasRenderingContext2D,
   logo: HTMLImageElement,
-  { width, ratio, align, ink, plate }: LogoStyle
+  { width, ratio, ink, plate }: LogoStyle
 ) {
   ctx.save();
   ctx.font = FONT;
   ctx.textAlign = 'left';
   const whole = SIZE + GAP + ctx.measureText(SITE).width;
-  const x = align === 'left' ? SIDE : width - SIDE - whole;
+  const x = SIDE;
 
   // 縁をぼかした色をうっすら敷く。図形は画像の外に置き、影だけを写す(影の値は、実際の画素数)。
   ctx.save();

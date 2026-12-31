@@ -10,7 +10,7 @@ import { lineWidths } from '@/scene/style.ts';
 import { mapColor, SANS } from '@/scene/tagArt.ts';
 import type { DisplaySettings } from '@/state/display.ts';
 import { loadTerrain, type Terrain } from '@/terrain/terrain.ts';
-import { CREDIT, DIGITS, SHORT } from '@/video/film.ts';
+import { CREDIT, SHORT } from '@/video/film.ts';
 import { sizeOf, type VideoOptions } from '@/video/options.ts';
 import { fitTracks, resultValues, SIDE, textRows } from './layout.ts';
 import { drawLogo, loadLogo, SITE } from './logo.ts';
@@ -24,6 +24,9 @@ export interface ResultSource {
   /** 画面で使っている地形。画像の範囲の地形を読めないときに使う。 */
   terrain: () => Promise<Terrain>;
 }
+
+/** 数値の書体 */
+const DIGITS = "'Barlow Condensed', 'Zen Kaku Gothic New', sans-serif";
 
 type Fit = ReturnType<typeof fitTracks>;
 
@@ -132,7 +135,7 @@ export async function createResultImage(
     ctx.fillText(value, x, y);
   };
 
-  drawLogo(ctx, logo, { width, ratio, align: 'left', ink, plate: 'rgb(255 255 255 / 0.75)' });
+  drawLogo(ctx, logo, { width, ratio, ink, plate: 'rgb(255 255 255 / 0.75)' });
 
   /** 幅に収まらない文字は、収まるまで小さくする。 */
   const line = (value: string, y: number, weight: number, points: number) => {

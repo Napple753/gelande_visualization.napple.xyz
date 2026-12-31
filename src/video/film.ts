@@ -24,10 +24,16 @@ export const SHORT = 480;
 const VALUE_STEP = 6;
 /** 画面の幅がこれより広い範囲(m)を映すときは、名前が積み重なるので、リフトと道路の名前を出さない。 */
 const NAMES_WITHIN = 9000;
-/** 下に並べる値の数 */
-const VALUES = 3;
+/** 下に並べる値と、空白で揃える桁数 */
+const VALUES = [
+  { label: '時刻', digits: 5, unit: '' },
+  { label: '速度', digits: 3, unit: 'km/h' },
+  { label: '標高', digits: 5, unit: 'm' },
+];
+/** 値が変わっても単位の位置が動かないように、等幅の書体で書く。 */
+const VALUE_FONT = '700 26px ui-monospace, Menlo, Consolas, monospace';
+const UNIT_FONT = `700 13px ${SANS}`;
 export const CREDIT = '地形: 国土地理院 標高タイルを加工 / コース等: © OpenStreetMap contributors';
-export const DIGITS = "'Barlow Condensed', 'Zen Kaku Gothic New', sans-serif";
 
 export interface FilmSource {
   log: Log;
@@ -60,7 +66,7 @@ export async function createFilm(source: FilmSource, options: VideoOptions): Pro
   const size = sizeOf(options);
   const ratio = Math.min(size.width, size.height) / SHORT;
   const [width, height] = [size.width / ratio, size.height / ratio];
-  const rows = textRows({ width, height }, VALUES);
+  const rows = textRows({ width, height }, VALUES.length);
   /** 下の文字に隠れない高さ(px) */
   const open = rows.date - 30;
   const lift = (height - open) / 2;
@@ -101,7 +107,7 @@ export async function createFilm(source: FilmSource, options: VideoOptions): Pro
   // 日本語の書体は文字の範囲ごとに分かれているので、使う文字の分を先に読み込む。読めなければ端末の書体で描く。
   const texts = [heading, days, CREDIT, SITE, '時刻速度標高', ...tags.map((t) => t.text)].join('');
   await Promise.allSettled(
-    [`700 14px ${SANS}`, `400 14px ${SANS}`, `700 14px ${DIGITS}`].map((font) =>
+    [`700 14px ${SANS}`, `400 14px ${SANS}`].map((font) =>
       document.fonts.load(font, `${texts}0123456789:/.,kmh`)
     )
   );
@@ -120,6 +126,7 @@ export async function createFilm(source: FilmSource, options: VideoOptions): Pro
   );
   const shots = options.flat ? [] : cameraShots();
   const planZoom = fitPlan();
+  const fields = layFields();
 
   /** 日ごとに現在位置を追い、日の間は次の日の場所へ移る。 */
   function cameraShots(): Shot[] {
@@ -137,6 +144,27 @@ export async function createFilm(source: FilmSource, options: VideoOptions): Pro
       if (travel === null) return paths[day][used[day]++];
       const from = travel < 0.5 ? day : day - 1;
       return travelShot(paths[from].at(-1)!, paths[from + 1][0], travel);
+    });
+  }
+
+  /** 値と単位を置く位置。内容の幅に合わせて分け、余りは均等に空ける。 */
+  function layFields() {
+    const measure = (value: string, font: string) => {
+      ctx.font = font;
+      return ctx.measureText(value).width;
+    };
+    const items = VALUES.map((v, i) => {
+      // 複数日の時刻には、日付(12/30 )も付ける。
+      const digits = v.digits + (i === 0 && log.kind === 'trip' ? 6 : 0);
+      const unitAt = measure('0'.repeat(digits), VALUE_FONT) + 5;
+      return { ...v, digits, unitAt, whole: unitAt + measure(v.unit, UNIT_FONT) };
+    });
+    const spare = (width - 2 * SIDE - items.reduce((sum, v) => sum + v.whole, 0)) / items.length;
+    let x = SIDE;
+    return items.map(({ unitAt, whole, ...v }) => {
+      const placed = { ...v, x, unitX: x + unitAt };
+      x += whole + spare;
+      return placed;
     });
   }
 
@@ -235,7 +263,7 @@ export async function createFilm(source: FilmSource, options: VideoOptions): Pro
   function drawTexts(frame: number) {
     const [on, muted] = [color('on-map'), color('on-map-muted')];
     drawShade();
-    drawLogo(ctx, logo, { width, ratio, align: 'right', ink: on, plate: 'rgb(14 14 36 / 0.6)' });
+    drawLogo(ctx, logo, { width, ratio, ink: on, plate: 'rgb(14 14 36 / 0.6)' });
     /** 幅に収まらない文字は、収まるまで小さくする。 */
     const line = (value: string, y: number, points: number) => {
       ctx.font = `700 ${points}px ${SANS}`;
@@ -252,23 +280,21 @@ export async function createFilm(source: FilmSource, options: VideoOptions): Pro
       moments[frame].travel !== null ||
       k === Kind.dayBreak ||
       log.stays.some((s) => s.index === index);
-    const date = log.kind === 'trip' ? `${shortDate(dateKey(t))} ` : '';
+    const date = log.kind === 'trip' ? `${shortDate(dateKey(t)).padStart(5)} ` : '';
     const values = [
-      ['時刻', `${date}${clock(times[frame])}`, ''],
-      ['速度', String(resting ? 0 : Math.round(v)), 'km/h'],
-      ['標高', integer(heads[frame].z), 'm'],
+      date + clock(times[frame]).padStart(5),
+      String(resting ? 0 : Math.round(v)),
+      integer(heads[frame].z),
     ];
     const [y] = rows.values;
-    values.forEach(([label, value, unit], i) => {
-      const x = SIDE + ((width - 2 * SIDE) / VALUES) * i;
+    fields.forEach(({ label, digits, unit, x, unitX }, i) => {
       if (i) {
         ctx.fillStyle = muted;
         ctx.fillRect(x - 12, y - 38, 1, 40);
       }
       text(label, x, y - 28, `700 12px ${SANS}`, on);
-      const font = `700 31px ${DIGITS}`;
-      text(value, x, y, font, on);
-      text(unit, x + ctx.measureText(value).width + 4, y, `700 13px ${SANS}`, on);
+      text(values[i].padStart(digits), x, y, VALUE_FONT, on);
+      text(unit, unitX, y, UNIT_FONT, on);
     });
   }
 
