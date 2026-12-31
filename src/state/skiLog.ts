@@ -1,4 +1,4 @@
-import { computed, inject, type InjectionKey, provide, ref, shallowRef } from 'vue';
+import { computed, inject, type InjectionKey, provide, ref, shallowRef, watch } from 'vue';
 import {
   analyse,
   buildTimeline,
@@ -23,6 +23,7 @@ import { subsetCourses } from '@/courses/subset.ts';
 import { shortDate } from '@/lib/format.ts';
 import type { DisplaySettings } from './display.ts';
 import { getName, getStops, overrideStorage, setName, setStops } from '@/lib/storage.ts';
+import { keepFiles, keepKey, keptFiles } from '@/lib/tabStorage.ts';
 import {
   embed,
   packPoints,
@@ -317,6 +318,26 @@ export function createSkiLog() {
     }
   }
 
+  /** 開いているファイルを、読み直しても残せているか */
+  const kept = ref(false);
+
+  /** ページを読み直す前に開いていたファイルを戻し、これから開くものも残す。 */
+  function keepInTab() {
+    const last = keptFiles();
+    if (last) {
+      try {
+        apply(last.files, last.key);
+        kept.value = true;
+        useCourses();
+      } catch (e) {
+        console.warn(e);
+        keepFiles([]);
+      }
+    }
+    watch(files, (v) => (kept.value = keepFiles(v)));
+    watch(key, keepKey);
+  }
+
   /** 合成・停止・休憩を反映した GPX を作る。日ごとに trk を分ける。 */
   function exportGpx(skiAreaOnly: boolean) {
     const tracks = shownDates.value.map((date) => {
@@ -356,6 +377,8 @@ export function createSkiLog() {
     exportHtml,
     terrainOf,
     restore,
+    kept,
+    keepInTab,
   };
 }
 
