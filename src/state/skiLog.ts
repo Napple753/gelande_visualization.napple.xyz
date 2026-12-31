@@ -191,6 +191,15 @@ export function createSkiLog() {
     }
   }
 
+  /** 開いている記録を閉じて、開始画面に戻す。付けた名前と停止時間の指定は、端末に残る。 */
+  function close() {
+    key.value = '';
+    days.value = new Map();
+    files.value = [];
+    terrains.clear();
+    error.value = notice.value = '';
+  }
+
   function changeFiles(next: LogFile[]) {
     try {
       notice.value = skippedNotice(apply(next, key.value));
@@ -372,6 +381,7 @@ export function createSkiLog() {
     error,
     notice,
     open,
+    close,
     show,
     moveFile,
     removeFile,
