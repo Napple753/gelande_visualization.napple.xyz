@@ -24,7 +24,7 @@ export function textRows({ width, height }: Size) {
 }
 
 /** 左上のロゴと、その周りの余白を合わせた範囲(px) */
-const LOGO = { right: 150, bottom: 58 };
+const LOGO = { right: 164, bottom: 49 };
 /** 上の余白(px) */
 const TOP = 20;
 

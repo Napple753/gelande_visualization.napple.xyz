@@ -25,6 +25,9 @@ export interface ResultSource {
   terrain: () => Promise<Terrain>;
 }
 
+/** ロゴの横に書く、サイトの場所 */
+const SITE = 'yukiato.napple.xyz';
+
 type Fit = ReturnType<typeof fitTracks>;
 
 /** 地図を、画像と同じ大きさの canvas に描く。 */
@@ -78,7 +81,7 @@ export async function createResultImage(
   const values = resultValues(log);
 
   // 日本語の書体は文字の範囲ごとに分かれているので、使う文字の分を先に読み込む。読めなければ端末の書体で描く。
-  const texts = [heading, when, CREDIT, 'YUKIATO', ...values.flatMap(Object.values)].join('');
+  const texts = [heading, when, CREDIT, SITE, ...values.flatMap(Object.values)].join('');
   const logo = new Image();
   logo.src = icon;
   const [terrain] = await Promise.all([
@@ -135,11 +138,11 @@ export async function createResultImage(
 
   ctx.save();
   ctx.beginPath();
-  ctx.roundRect(SIDE, 16, 30, 30, 6.6);
+  ctx.roundRect(SIDE, 16, 21, 21, 4.6);
   ctx.clip();
-  ctx.drawImage(logo, SIDE, 16, 30, 30);
+  ctx.drawImage(logo, SIDE, 16, 21, 21);
   ctx.restore();
-  text('YUKIATO', SIDE + 38, 38, `700 18px ${SANS}`);
+  text(SITE, SIDE + 26.5, 31, `700 12.6px ${SANS}`);
 
   /** 幅に収まらない文字は、収まるまで小さくする。 */
   const line = (value: string, y: number, weight: number, points: number) => {

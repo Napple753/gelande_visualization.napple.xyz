@@ -30,7 +30,7 @@ test.each(SIZES)('%sで、軌跡が文字にもロゴにも重ならずに収ま
       expect(x).toBeLessThanOrEqual(size.width - SIDE + 0.01);
       expect(y).toBeGreaterThanOrEqual(19.99);
       expect(y).toBeLessThan(textRows(size).date - 14);
-      expect(x < 134 && y < 46).toBe(false);
+      expect(x < 152 && y < 37).toBe(false);
     }
     // 地形を読む範囲は、画像の縦横比と同じ。
     expect((area.x1 - area.x0) / (area.y1 - area.y0)).toBeCloseTo(size.width / size.height);
