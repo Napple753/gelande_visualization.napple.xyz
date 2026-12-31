@@ -1,7 +1,7 @@
 <script setup lang="ts">
   import { computed, defineAsyncComponent, ref } from 'vue';
   import type { Log, Timeline } from '@/core/index.ts';
-  import { logTitle, logWhen, monthDay } from '@/lib/format.ts';
+  import { logWhen, monthDay } from '@/lib/format.ts';
   import { isSavedPage } from '@/saved/template.ts';
   import { usePlayback } from '@/state/playback.ts';
   import { ALL, useSkiLog } from '@/state/skiLog.ts';
@@ -37,14 +37,11 @@
   const playback = usePlayback(log, timeline);
 
   const when = computed(() => logWhen(log.value));
-  const placeholder = computed(() =>
-    log.value.kind === 'trip' ? logTitle(log.value) : 'スキー場名を入力'
-  );
 
   function rename(e: Event) {
     const input = e.target as HTMLInputElement;
     name.value = input.value;
-    input.value = name.value; // 空にしたときは、推定した名前に戻る
+    input.value = name.value; // 空にしたときは、元の名前に戻る
   }
 
   const top = ref<HTMLElement>();
@@ -71,8 +68,8 @@
       <h1>
         <input
           :value="name"
-          aria-label="スキー場名(編集できます)"
-          :placeholder="placeholder"
+          :aria-label="`${dates.length > 1 ? 'タイトル' : 'スキー場名'}(編集できます)`"
+          placeholder="スキー場名を入力"
           autocomplete="off"
           @change="rename"
         />

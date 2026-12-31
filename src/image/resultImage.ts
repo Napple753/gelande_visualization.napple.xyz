@@ -3,7 +3,7 @@ import icon from '../../public/icon.svg?inline';
 import type { Log } from '@/core/index.ts';
 import type { CourseData } from '@/courses/format.ts';
 import { buildOverlay } from '@/courses/overlay.ts';
-import { logTitle, logWhen } from '@/lib/format.ts';
+import { defaultTitle, logWhen } from '@/lib/format.ts';
 import { PlanMap } from '@/scene/PlanMap.ts';
 import { createRenderer, SnowScene } from '@/scene/SnowScene.ts';
 import { PALE } from '@/scene/snow.ts';
@@ -79,7 +79,7 @@ export async function createResultImage(
   const ratio = Math.min(size.width, size.height) / SHORT;
   const [width, height] = [size.width / ratio, size.height / ratio];
   const fit = fitTracks(log.points, { width, height });
-  const heading = source.name || logTitle(log);
+  const heading = source.name || defaultTitle(1);
   const when = logWhen(log);
   const values = resultValues(log);
 

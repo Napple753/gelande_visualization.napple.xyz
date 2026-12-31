@@ -7,7 +7,7 @@ import { writeGpx } from '@/core/index.ts';
 import { Skier, START } from '@/core/simulate.ts';
 import type { SavedData } from '@/saved/format.ts';
 import { loadTerrain } from '@/terrain/terrain.ts';
-import { createSkiLog } from './skiLog.ts';
+import { ALL, createSkiLog } from './skiLog.ts';
 
 vi.mock('@/lib/analytics.ts', () => ({ track: vi.fn() }));
 vi.mock('@/saved/template.ts', () => ({
@@ -95,4 +95,27 @@ test('閉じると、読み直しても開かず、別の記録を新しく開�
 
   await store.open([gpx(START + 86400)], false);
   expect(store.dates.value).toEqual(['2026-01-11']);
+});
+
+test('複数日の題名は、日付を切り替えても共通で、空にすると元に戻る', async () => {
+  const gpx = (start: number) => {
+    const { points } = new Skier({ start }).wait(2).lift().run().wait(1).lift().run();
+    return { name: 'a.gpx', text: async () => writeGpx([{ name: '', points }]) } as File;
+  };
+  const store = createSkiLog();
+  await store.open([gpx(START), gpx(START + 86400)], false);
+  const [first, second] = store.dates.value;
+  expect(store.name.value).toBe('2日間の滑走ログ');
+
+  store.show(first);
+  store.name.value = '架空の合宿';
+  for (const key of [ALL, first, second]) {
+    store.show(key);
+    expect(store.name.value).toBe('架空の合宿');
+  }
+  // 地図の札に使う、その日のスキー場名は変えない。
+  expect(store.nameOf(first)).not.toBe('架空の合宿');
+
+  store.name.value = ' ';
+  expect(store.name.value).toBe('2日間の滑走ログ');
 });

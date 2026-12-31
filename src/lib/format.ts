@@ -31,9 +31,8 @@ export function fullDate(t: number): string {
   return `${d.getUTCFullYear()}年${monthDay(dateKey(t))}(${'日月火水木金土'[d.getUTCDay()]})`;
 }
 
-/** スキー場名が分からない記録の見出し */
-export const logTitle = ({ kind, groups }: Log) =>
-  kind === 'trip' ? `${groups.length}日間の滑走ログ` : '滑走ログ';
+/** 題名もスキー場名も無い記録の見出し */
+export const defaultTitle = (days: number) => (days > 1 ? `${days}日間の滑走ログ` : '滑走ログ');
 
 /** 記録の日時。1 日なら時刻、複数日なら滑走した日数を添える。 */
 export function logWhen({ points, kind, groups }: Log): string {
