@@ -4,7 +4,7 @@
 
 スキー・スノーボードの GPX を、立体の雪山に重ねて表示する Web ページ(準備中)。
 
-- 公開先: <https://gelande-visualization.napple.xyz>
+- 公開先: <https://yukiato.napple.xyz>
 - 構成: Vue 3 + Vite + TypeScript の静的サイト。Cloudflare Workers の静的アセットとして配信する。
 
 ## 開発
@@ -32,8 +32,16 @@ GitHub の Settings → Secrets and variables → Actions に、次の secrets �
 
 - `CLOUDFLARE_API_TOKEN`: Workers と、ゾーン `napple.xyz` の Workers Routes・DNS を編集できるトークン
 - `CLOUDFLARE_ACCOUNT_ID`
+- `GA_MEASUREMENT_ID`: Google アナリティクスの測定 ID(`G-` で始まる値)。無いと、計測しないまま公開される
 
-検索結果には載せない設定にしている([public/_headers](public/_headers) の `X-Robots-Tag: noindex`)。載せるときは、この指定を消す。
+## 利用状況の計測
+
+本番のサイトだけ、Google アナリティクス(GA4)で利用状況を計測する。送る内容の正本は [src/lib/analytics.ts](src/lib/analytics.ts)。測定 ID はリポジトリに置かず、公開するときのビルドで secrets から渡す。ただし、配信するプログラムには入るので、サイトを見る人には分かる。画面下のチェックを外すか、ロゴのアイコンを続けて 7 回押すと、そのブラウザでは計測しない。
+
+GA4 の管理画面で、次の設定が要る。
+
+- データストリームの「拡張計測機能」で、「ファイルのダウンロード」と「フォームの操作」を切る。保存するファイルの名前に、滑った日付が入るため。
+- 「カスタム定義」に、イベントスコープのディメンション `result`・`reason`・`mode` を登録する。
 
 ## コース・リフト・道路のデータ
 

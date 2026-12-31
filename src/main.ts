@@ -4,11 +4,14 @@ import App from './App.vue';
 import courses from './courses/japan.json?url';
 import { setCourseSource } from './courses/load.ts';
 import roads from './courses/roads.json?url';
+import { startAnalytics } from './lib/analytics.ts';
 import { useInstall } from './state/install.ts';
 import { useUpdate } from './state/update.ts';
 import './styles/base.css';
 import './styles/fonts-ja.css';
 
+// 測定 ID は、公開するビルドのときにだけ .github/workflows/deploy.yml が渡す。
+if (import.meta.env.PROD) startAnalytics(import.meta.env.VITE_GA_MEASUREMENT_ID);
 setCourseSource({ courses, roads });
 const pinia = createPinia();
 useInstall(pinia).start();

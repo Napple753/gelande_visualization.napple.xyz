@@ -15,9 +15,15 @@ export class NoTrackError extends Error {
   readonly code = 'none';
 }
 
+export type ErrorCode = keyof typeof TEXT;
+
+/** 原因の分かっているエラーの種類。それ以外は null。 */
+export function codeOf(e: unknown): ErrorCode | null {
+  const known = e instanceof AnalyseError || e instanceof TerrainError || e instanceof NoTrackError;
+  return known ? e.code : null;
+}
+
 export function messageOf(e: unknown, fallback = '読み込みに失敗しました。'): string {
-  if (e instanceof AnalyseError || e instanceof TerrainError || e instanceof NoTrackError) {
-    return TEXT[e.code];
-  }
-  return fallback;
+  const code = codeOf(e);
+  return code ? TEXT[code] : fallback;
 }

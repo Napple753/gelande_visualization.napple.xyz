@@ -3,10 +3,11 @@
 // デプロイは .github/workflows/deploy.yml が main への push で行う。
 {
   "$schema": "node_modules/wrangler/config-schema.json",
+  // 公開の URL とは別の、Worker の名前。変えると別の Worker が作られる。
   "name": "gelande-visualization",
   "compatibility_date": "2026-11-01",
   // 配信は Custom Domain のみ。デプロイ時に DNS レコードと証明書が用意される。
-  "routes": [{ "pattern": "gelande-visualization.napple.xyz", "custom_domain": true }],
+  "routes": [{ "pattern": "yukiato.napple.xyz", "custom_domain": true }],
   // workers.dev では公開しない。書かないと wrangler は workers.dev を有効にする。
   "workers_dev": false,
   // バージョンごとのプレビュー URL は使わない

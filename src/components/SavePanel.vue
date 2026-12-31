@@ -1,5 +1,6 @@
 <script setup lang="ts">
   import { computed, ref, watch } from 'vue';
+  import { track } from '@/lib/analytics.ts';
   import { download } from '@/lib/download.ts';
   import { integer } from '@/lib/format.ts';
   import { isSavedPage } from '@/saved/template.ts';
@@ -26,9 +27,11 @@
     try {
       const { fileName, html, missing } = await exportHtml(display.settings);
       download(fileName, 'text/html', html);
+      track('save_html', { result: 'ok' });
       message.value = `ページを保存しました。${missing ? '一部の地形は取得できず、入っていません。開いたときに取得し直します。' : ''}`;
     } catch (e) {
       console.warn(e);
+      track('save_html', { result: 'error' });
       message.value = 'ページを保存できませんでした。通信状態を確認してください。';
     } finally {
       saving.value = false;
@@ -38,6 +41,7 @@
   function saveGpx() {
     const { fileName, text, count } = exportGpx(skiAreaOnly.value);
     download(fileName, 'application/gpx+xml', text);
+    track('save_gpx');
     message.value = `GPXを書き出しました(${integer(count)}点)`;
   }
 </script>

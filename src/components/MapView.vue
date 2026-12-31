@@ -10,13 +10,14 @@
     watch,
   } from 'vue';
   import type { Log } from '@/core/index.ts';
+  import { track } from '@/lib/analytics.ts';
   import { integer, shortDate } from '@/lib/format.ts';
   import { loadCourses } from '@/courses/load.ts';
   import { buildOverlay } from '@/courses/overlay.ts';
   import { PlanMap, type PlanView } from '@/scene/PlanMap.ts';
   import { PITCH } from '@/scene/style.ts';
   import type { SnowScene, View } from '@/scene/SnowScene.ts';
-  import { messageOf } from '@/state/messages.ts';
+  import { codeOf, messageOf } from '@/state/messages.ts';
   import { useDisplay } from '@/state/display.ts';
   import { useInstall } from '@/state/install.ts';
   import { type Playback, reducedMotion } from '@/state/playback.ts';
@@ -263,9 +264,11 @@
       if (id !== job) return;
       status.value = '';
       install.mapShown();
+      track('map_show', { result: 'ok' });
     } catch (e) {
       if (id !== job) return;
       console.warn(e);
+      track('map_show', { result: 'error', reason: codeOf(e) ?? 'other' });
       unloaded = e instanceof TerrainError && e.code === 'dem';
       const reason = messageOf(e, 'この端末では立体の雪山を表示できませんでした。');
       status.value = `${reason} 集計は下にあります。`;
