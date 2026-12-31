@@ -1,6 +1,7 @@
 <script setup lang="ts">
   import { useSkiLog } from '@/state/skiLog.ts';
   import FilePicker from './FilePicker.vue';
+  import RepositoryLink from './RepositoryLink.vue';
 
   defineProps<{ dragging: boolean }>();
   const { open, error, busy } = useSkiLog();
@@ -25,6 +26,7 @@
     <p>
       GPXの中身は外部へ送りません。解析はすべてこのブラウザの中で行います。ただし地図を作るときは、その場所の標高タイルを国土地理院から読み込むため、おおよその場所が国土地理院に伝わります。対応地域は日本国内です。
     </p>
+    <footer><RepositoryLink /></footer>
   </main>
 </template>
 
@@ -44,6 +46,10 @@
   p:not(.alert) {
     color: var(--ice);
     max-width: 36em;
+  }
+  footer {
+    font-size: 14px;
+    color: var(--ice);
   }
   .pick {
     display: grid;

@@ -9,6 +9,7 @@
   import FilePicker from './FilePicker.vue';
   import GroupPicker from './GroupPicker.vue';
   import MapPlayer from './MapPlayer.vue';
+  import RepositoryLink from './RepositoryLink.vue';
   import RunTable from './RunTable.vue';
   import SavePanel from './SavePanel.vue';
   import SummaryBand from './SummaryBand.vue';
@@ -118,6 +119,7 @@
         GPXの中身は外部へ送りません。地形を作るときに標高タイルを読み込むため、おおよその場所が国土地理院に伝わります。
       </p>
       <p><a :href="licenses">使用しているライブラリと書体のライセンス</a></p>
+      <p><RepositoryLink /></p>
     </footer>
   </main>
 </template>
