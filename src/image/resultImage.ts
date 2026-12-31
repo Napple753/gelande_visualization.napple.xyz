@@ -1,5 +1,4 @@
 // 1 枚に結果を収めた画像。真上から見た地図を全面に敷き、下をぼかして値を重ねる。
-import icon from '../../public/icon.svg?inline';
 import type { Log } from '@/core/index.ts';
 import type { CourseData } from '@/courses/format.ts';
 import { buildOverlay } from '@/courses/overlay.ts';
@@ -14,6 +13,7 @@ import { loadTerrain, type Terrain } from '@/terrain/terrain.ts';
 import { CREDIT, DIGITS, SHORT } from '@/video/film.ts';
 import { sizeOf, type VideoOptions } from '@/video/options.ts';
 import { fitTracks, resultValues, SIDE, textRows } from './layout.ts';
+import { drawLogo, loadLogo, SITE } from './logo.ts';
 
 export interface ResultSource {
   log: Log;
@@ -24,11 +24,6 @@ export interface ResultSource {
   /** 画面で使っている地形。画像の範囲の地形を読めないときに使う。 */
   terrain: () => Promise<Terrain>;
 }
-
-/** ロゴの横に書く、サイトの場所 */
-const SITE = 'yukiato.napple.xyz';
-const SITE_X = SIDE + 26.5;
-const SITE_FONT = `700 12.6px ${SANS}`;
 
 type Fit = ReturnType<typeof fitTracks>;
 
@@ -85,12 +80,10 @@ export async function createResultImage(
 
   // 日本語の書体は文字の範囲ごとに分かれているので、使う文字の分を先に読み込む。読めなければ端末の書体で描く。
   const texts = [heading, when, CREDIT, SITE, ...values.flatMap(Object.values)].join('');
-  const logo = new Image();
-  logo.src = icon;
-  const [terrain] = await Promise.all([
+  const [terrain, logo] = await Promise.all([
     // 画面の地形は軌跡の周りだけなので、画像の端まで届く範囲を読み直す。
     loadTerrain(log, fit.area).catch(source.terrain),
-    logo.decode(),
+    loadLogo(),
     Promise.allSettled(
       [`700 14px ${SANS}`, `400 14px ${SANS}`, `700 14px ${DIGITS}`].map((font) =>
         document.fonts.load(font, texts)
@@ -139,26 +132,7 @@ export async function createResultImage(
     ctx.fillText(value, x, y);
   };
 
-  // ロゴの下に、縁をぼかした白をうっすら敷く。図形は画像の外に置き、影だけを写す(影の値は、実際の画素数)。
-  ctx.save();
-  ctx.font = SITE_FONT;
-  const plate = SITE_X + ctx.measureText(SITE).width - SIDE + 12;
-  ctx.shadowColor = 'rgb(255 255 255 / 0.75)';
-  ctx.shadowBlur = 12 * ratio;
-  ctx.shadowOffsetX = 2 * size.width;
-  ctx.fillStyle = '#fff';
-  ctx.beginPath();
-  ctx.roundRect(SIDE - 6 - 2 * width, 11, plate, 31, 10);
-  ctx.fill();
-  ctx.restore();
-
-  ctx.save();
-  ctx.beginPath();
-  ctx.roundRect(SIDE, 16, 21, 21, 4.6);
-  ctx.clip();
-  ctx.drawImage(logo, SIDE, 16, 21, 21);
-  ctx.restore();
-  text(SITE, SITE_X, 31, SITE_FONT);
+  drawLogo(ctx, logo, { width, ratio, align: 'left', ink, plate: 'rgb(255 255 255 / 0.75)' });
 
   /** 幅に収まらない文字は、収まるまで小さくする。 */
   const line = (value: string, y: number, weight: number, points: number) => {

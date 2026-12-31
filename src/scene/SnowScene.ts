@@ -458,14 +458,14 @@ export class SnowScene {
     this.draw(view.yaw, view.pitch, distance, BAR / 2);
   }
 
-  /** 決めた位置のカメラで描く。画面の操作とは別に、動画を書き出すときに使う。 */
-  shoot(head: Head, full: boolean, { center, yaw, pitch, radius }: Shot) {
+  /** 決めた位置のカメラで描く。画面の操作とは別に、動画を書き出すときに使う。lift は、図を上に寄せる量(px)。 */
+  shoot(head: Head, full: boolean, { center, yaw, pitch, radius }: Shot, lift: number) {
     this.showTracks({ head, full, group: 0 });
     const { x, y, z } = center;
     this.target.set(x, (z - this.terrain.lowest) * EXAGGERATION, -y);
     const vertical = (this.camera.fov * Math.PI) / 360;
     const horizontal = Math.atan(Math.tan(vertical) * (this.width / this.height));
-    this.draw(yaw, pitch, radius / Math.sin(Math.min(vertical, horizontal)), 0);
+    this.draw(yaw, pitch, radius / Math.sin(Math.min(vertical, horizontal)), lift);
   }
 
   /** 中央の場所から distance だけ離れたカメラで描く。lift は、図を上に寄せる量(px)。 */

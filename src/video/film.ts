@@ -1,7 +1,9 @@
 // 動画の 1 コマごとの絵。地図・名前・値・出典を 1 枚の canvas に重ねる。
 import { dateKey, type Head, headAt, Kind, type Log, timeAt, type Timeline } from '@/core/index.ts';
 import type { CourseOverlay } from '@/courses/overlay.ts';
-import { clock, fullDate, integer, shortDate } from '@/lib/format.ts';
+import { clock, defaultTitle, fullDate, integer, shortDate } from '@/lib/format.ts';
+import { SIDE, textRows } from '@/image/layout.ts';
+import { drawLogo, loadLogo, SITE } from '@/image/logo.ts';
 import { buildTags, placeTags, type Tag } from '@/scene/labels.ts';
 import { PlanMap } from '@/scene/PlanMap.ts';
 import { createRenderer, type Shot, SnowScene } from '@/scene/SnowScene.ts';
@@ -22,6 +24,8 @@ export const SHORT = 480;
 const VALUE_STEP = 6;
 /** 画面の幅がこれより広い範囲(m)を映すときは、名前が積み重なるので、リフトと道路の名前を出さない。 */
 const NAMES_WITHIN = 9000;
+/** 下に並べる値の数 */
+const VALUES = 3;
 export const CREDIT = '地形: 国土地理院 標高タイルを加工 / コース等: © OpenStreetMap contributors';
 export const DIGITS = "'Barlow Condensed', 'Zen Kaku Gothic New', sans-serif";
 
@@ -56,6 +60,11 @@ export async function createFilm(source: FilmSource, options: VideoOptions): Pro
   const size = sizeOf(options);
   const ratio = Math.min(size.width, size.height) / SHORT;
   const [width, height] = [size.width / ratio, size.height / ratio];
+  const rows = textRows({ width, height }, VALUES);
+  /** 下の文字に隠れない高さ(px) */
+  const open = rows.date - 30;
+  const lift = (height - open) / 2;
+  const wider = Math.max(1, Math.min(width, height) / open);
   const canvas = document.createElement('canvas');
   canvas.width = size.width;
   canvas.height = size.height;
@@ -71,8 +80,9 @@ export async function createFilm(source: FilmSource, options: VideoOptions): Pro
   const [start, end] = [log.points[0].t, log.points[log.points.length - 1].t];
   const days =
     dateKey(start) === dateKey(end) ? fullDate(start) : `${fullDate(start)}–${fullDate(end)}`;
-  const heading = source.name || 'YUKIATO';
+  const heading = source.name || defaultTitle(1);
 
+  const logo = await loadLogo();
   const renderer = createRenderer(document.createElement('canvas'), ratio);
   let scene: SnowScene;
   try {
@@ -89,7 +99,7 @@ export async function createFilm(source: FilmSource, options: VideoOptions): Pro
   const tags = buildTags(scene, log, source.nameOf, display);
 
   // 日本語の書体は文字の範囲ごとに分かれているので、使う文字の分を先に読み込む。読めなければ端末の書体で描く。
-  const texts = [heading, days, CREDIT, '時刻速度標高', ...tags.map((t) => t.text)].join('');
+  const texts = [heading, days, CREDIT, SITE, '時刻速度標高', ...tags.map((t) => t.text)].join('');
   await Promise.allSettled(
     [`700 14px ${SANS}`, `400 14px ${SANS}`, `700 14px ${DIGITS}`].map((font) =>
       document.fonts.load(font, `${texts}0123456789:/.,kmh`)
@@ -104,7 +114,10 @@ export async function createFilm(source: FilmSource, options: VideoOptions): Pro
   const heads = moments.map((m) => headAt(log, timeline, m.position));
   const times = moments.map((m) => timeAt(log, timeline, m.position));
   // コマの間に通り過ぎた場所も全体に入れる。
-  const whole = overview(log.points.map((p) => sampleAt(terrain, p)));
+  const whole = overview(
+    log.points.map((p) => sampleAt(terrain, p)),
+    wider
+  );
   const shots = options.flat ? [] : cameraShots();
   const planZoom = fitPlan();
 
@@ -115,7 +128,8 @@ export async function createFilm(source: FilmSource, options: VideoOptions): Pro
         heads
           .filter((_, i) => moments[i].day === day && moments[i].travel === null)
           .map((h) => sampleAt(terrain, h)),
-        FPS
+        FPS,
+        wider
       )
     );
     const used = paths.map(() => 0);
@@ -126,7 +140,7 @@ export async function createFilm(source: FilmSource, options: VideoOptions): Pro
     });
   }
 
-  /** 真上の図を、軌跡の全体が入るまで拡大する。 */
+  /** 真上の図を、軌跡の全体が、ロゴと下の文字の間に入るまで拡大する。 */
   function fitPlan() {
     const xs = [Infinity, -Infinity];
     const ys = [Infinity, -Infinity];
@@ -135,16 +149,16 @@ export async function createFilm(source: FilmSource, options: VideoOptions): Pro
       [ys[0], ys[1]] = [Math.min(ys[0], y), Math.max(ys[1], y)];
     }
     const { x0, x1, y0, y1 } = terrain;
-    const base = Math.min(width / (x1 - x0), height / (y1 - y0));
-    // 上の名前と下の値に、軌跡が隠れないようにする。
-    const fit = Math.min(
+    // 地点の名前は軌跡の上に出るので、その分も空ける。
+    const top = 76;
+    const scale = Math.min(
       (width - 60) / Math.max(1, xs[1] - xs[0]),
-      (height - 170) / Math.max(1, ys[1] - ys[0])
+      (open - top) / Math.max(1, ys[1] - ys[0])
     );
     return {
-      zoom: fit / base,
+      zoom: scale / Math.min(width / (x1 - x0), height / (y1 - y0)),
       panX: (xs[0] + xs[1] - x0 - x1) / 2,
-      panY: (ys[0] + ys[1] - y0 - y1) / 2,
+      panY: (ys[0] + ys[1] - y0 - y1) / 2 - (height - top - open) / 2 / scale,
     };
   }
 
@@ -207,29 +221,30 @@ export async function createFilm(source: FilmSource, options: VideoOptions): Pro
     }
   }
 
-  /** 文字の下に敷く、端ほど濃い影 */
-  function drawShade(from: number, to: number) {
-    const shade = ctx.createLinearGradient(0, from, 0, to);
+  /** 下の文字の後ろに敷く、下ほど濃い影 */
+  function drawShade() {
+    const top = rows.date - 54;
+    const shade = ctx.createLinearGradient(0, height, 0, top);
     shade.addColorStop(0, 'rgb(14 14 36 / 92%)');
-    shade.addColorStop(0.6, 'rgb(14 14 36 / 70%)');
+    shade.addColorStop((height - rows.date + 14) / (height - top), 'rgb(14 14 36 / 70%)');
     shade.addColorStop(1, 'rgb(14 14 36 / 0%)');
     ctx.fillStyle = shade;
-    ctx.fillRect(0, Math.min(from, to), width, Math.abs(to - from));
+    ctx.fillRect(0, top, width, height - top);
   }
 
-  function drawTexts(frame: number, full: boolean) {
+  function drawTexts(frame: number) {
     const [on, muted] = [color('on-map'), color('on-map-muted')];
-    drawShade(0, 100);
-    drawShade(height, height - 112);
-    let point = 25;
-    const titleFont = () => `700 ${point}px ${SANS}`;
-    // 長い名前は、幅に収まるまで小さくする。
-    for (ctx.font = titleFont(); point > 12 && ctx.measureText(heading).width > width - 36;)
-      ctx.font = `700 ${--point}px ${SANS}`;
-    text(heading, 18, 36, titleFont(), on);
-    text(days, 18, 57, `400 14px ${SANS}`, muted);
+    drawShade();
+    drawLogo(ctx, logo, { width, ratio, align: 'right', ink: on, plate: 'rgb(14 14 36 / 0.6)' });
+    /** 幅に収まらない文字は、収まるまで小さくする。 */
+    const line = (value: string, y: number, points: number) => {
+      ctx.font = `700 ${points}px ${SANS}`;
+      const fitting = (points * (width - 2 * SIDE)) / ctx.measureText(value).width;
+      text(value, SIDE, y, `700 ${Math.min(points, fitting)}px ${SANS}`, on);
+    };
+    line(days, rows.date, 14);
+    line(heading, rows.name, 25);
     text(CREDIT, width - 10, height - 8, `400 8.5px ${SANS}`, muted, 'right');
-    if (full) return;
 
     const { index } = heads[frame];
     const { v, t, k } = log.points[index];
@@ -243,12 +258,17 @@ export async function createFilm(source: FilmSource, options: VideoOptions): Pro
       ['速度', String(resting ? 0 : Math.round(v)), 'km/h'],
       ['標高', integer(heads[frame].z), 'm'],
     ];
+    const [y] = rows.values;
     values.forEach(([label, value, unit], i) => {
-      const x = 18 + ((width - 36) / 3) * i;
-      text(label, x, height - 54, `400 12px ${SANS}`, muted);
-      const font = `700 29px ${DIGITS}`;
-      text(value, x, height - 26, font, on);
-      text(unit, x + ctx.measureText(value).width + 4, height - 26, `400 13px ${SANS}`, muted);
+      const x = SIDE + ((width - 2 * SIDE) / VALUES) * i;
+      if (i) {
+        ctx.fillStyle = muted;
+        ctx.fillRect(x - 12, y - 38, 1, 40);
+      }
+      text(label, x, y - 28, `700 12px ${SANS}`, on);
+      const font = `700 31px ${DIGITS}`;
+      text(value, x, y, font, on);
+      text(unit, x + ctx.measureText(value).width + 4, y, `700 13px ${SANS}`, on);
     });
   }
 
@@ -287,13 +307,14 @@ export async function createFilm(source: FilmSource, options: VideoOptions): Pro
       const shot = full
         ? between(last, whole, Math.min(1, (frame - playing + 1) / (ending * 0.6)))
         : shots[frame];
-      scene.shoot(head, full, shot);
+      scene.shoot(head, full, shot, lift);
       scene.drawLabels(layTags(toScreen), night);
       ctx.drawImage(renderer.domElement, 0, 0, width, height);
     }
     const marker = full || travel !== null ? null : toScreen(scene.headPosition(head));
     if (marker) drawMarker(marker);
-    drawTexts(Math.floor(frame / VALUE_STEP) * VALUE_STEP, full);
+    // 終わりに全体を見せる間は、最後の値のままにする。
+    drawTexts(Math.min(Math.floor(frame / VALUE_STEP) * VALUE_STEP, playing - 1));
   }
 
   return {

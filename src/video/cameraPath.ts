@@ -33,8 +33,11 @@ export function smooth(values: number[], sigma: number): number[] {
   });
 }
 
-/** 全体を見せるカメラ。reach は、場所のまわりに空ける余白(m)。 */
-export function overview(samples: Sample[], reach = 150): Shot {
+/**
+ * 全体を見せるカメラ。wider は、文字などに隠れる所を避けるために、範囲を広げる倍率。
+ * reach は、場所のまわりに空ける余白(m)。
+ */
+export function overview(samples: Sample[], wider = 1, reach = 150): Shot {
   const range = (values: number[]) => {
     const [a, b] = values.reduce(
       ([lo, hi], v) => [Math.min(lo, v), Math.max(hi, v)],
@@ -48,12 +51,12 @@ export function overview(samples: Sample[], reach = 150): Shot {
   return {
     center: { x: x.middle, y: y.middle, z: z.middle },
     ...facing(meanSlope(samples)),
-    radius: Math.max(NEAREST, Math.hypot(x.half, y.half) + reach),
+    radius: Math.max(NEAREST, (Math.hypot(x.half, y.half) + reach) * wider),
   };
 }
 
-/** 現在位置を追うカメラ。samples は、動画の 1 コマごとの現在位置。 */
-export function followPath(samples: Sample[], fps: number): Shot[] {
+/** 現在位置を追うカメラ。samples は、動画の 1 コマごとの現在位置。wider は overview と同じ。 */
+export function followPath(samples: Sample[], fps: number, wider = 1): Shot[] {
   const follow = FOLLOW * fps;
   const turn = TURN * fps;
   const [x, y, z] = (['x', 'y', 'z'] as const).map((k) =>
@@ -85,7 +88,7 @@ export function followPath(samples: Sample[], fps: number): Shot[] {
     center: { x: x[i], y: y[i], z: z[i] },
     yaw: turned[i],
     pitch: pitch[i],
-    radius: Math.max(NEAREST, radius[i] * 1.3),
+    radius: Math.max(NEAREST, radius[i] * 1.3 * wider),
   }));
 }
 

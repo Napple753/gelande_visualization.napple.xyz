@@ -14,11 +14,11 @@ const ONE_ROW = 700;
 /** 左右の余白(px) */
 export const SIDE = 22;
 
-/** 文字を置く高さ(px)。画像の短い方の辺を 480 px とみなした値。 */
-export function textRows({ width, height }: Size) {
-  const columns = width >= ONE_ROW ? 6 : 3;
+/** 文字を置く高さ(px)。画像の短い方の辺を 480 px とみなした値。count は、数値の数。 */
+export function textRows({ width, height }: Size, count = 6) {
+  const columns = Math.min(count, width >= ONE_ROW ? 6 : 3);
   /** 上の段から順の、数値の高さ */
-  const values = columns === 6 ? [height - 30] : [height - 88, height - 30];
+  const values = columns === count ? [height - 30] : [height - 88, height - 30];
   const name = values[0] - 58;
   return { columns, values, name, date: name - 28 };
 }
