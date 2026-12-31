@@ -33,6 +33,9 @@ type Point = ReturnType<PlanMap['project']>;
 
 const DAYS_ONLY = { pointNames: true, liftNames: false, roadNames: false };
 
+/** 各日の札のために空ける、軌跡の上の高さと、左右の幅の目安(px) */
+const DAY_TAG = { height: 26, half: 105 };
+
 /** 複数日の図に、各日の日付とスキー場名の札を重ねる。 */
 function drawDays(ctx: CanvasRenderingContext2D, tags: { tag: Tag; at: Point }[]) {
   const font = tagFont(undefined, 13);
@@ -107,7 +110,7 @@ export async function createResultImage(
   const size = sizeOf(options);
   const ratio = Math.min(size.width, size.height) / SHORT;
   const [width, height] = [size.width / ratio, size.height / ratio];
-  const fit = fitTracks(log.points, { width, height });
+  const fit = fitTracks(log.points, { width, height }, log.kind === 'trip' ? DAY_TAG : undefined);
   const heading = source.name || logTitle(log);
   const when = logWhen(log);
   const values = resultValues(log);
@@ -149,10 +152,6 @@ export async function createResultImage(
     ctx.fillStyle = g;
     ctx.fillRect(0, Math.min(from, to), width, Math.abs(to - from));
   };
-  fade(0, 80, [
-    [0, 0.75],
-    [1, 0],
-  ]);
   const block = height - rows.date + 14;
   const fadeTop = rows.date - 54;
   fade(height, fadeTop, [
