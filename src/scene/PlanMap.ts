@@ -214,9 +214,15 @@ export class PlanMap {
 
     ctx.fillStyle = COLOR.otherTower;
     for (const { ends } of ridden) {
-      for (const end of ends) {
-        const [x, y] = this.toScreen(end);
-        ctx.fillRect(x - 4, y - 4, 8, 8);
+      const [a, b] = ends.map((end) => this.toScreen(end));
+      // 乗り場と降り場の四角を、リフトの線の向きに揃える。
+      const angle = Math.atan2(b[1] - a[1], b[0] - a[0]);
+      for (const [x, y] of [a, b]) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(angle);
+        ctx.fillRect(-2, -2, 4, 4);
+        ctx.restore();
       }
     }
     if (!group) {
