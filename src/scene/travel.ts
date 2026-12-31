@@ -1,4 +1,5 @@
-const smoothstep = (v: number) => {
+/** 0〜1 を、始まりと終わりでなめらかに変わる 0〜1 に直す。 */
+export const smoothstep = (v: number) => {
   const f = Math.max(0, Math.min(1, v));
   return f * f * (3 - 2 * f);
 };

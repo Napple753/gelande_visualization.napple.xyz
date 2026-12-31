@@ -130,6 +130,7 @@
     <MapView
       v-model:flat="flat"
       :log="log"
+      :timeline="timeline"
       :playback="playback"
       :expanded="expanded"
       :idle="idle"

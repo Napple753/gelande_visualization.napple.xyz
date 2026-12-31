@@ -10,8 +10,17 @@ export interface Widths {
   lift: number;
 }
 
-/** 立体の図で、カメラが見下ろす角度(rad) */
-export const PITCH = 0.52;
+/** 設定の 1 倍に当たる太さ */
+const BASE_WIDTH = 0.5;
+
+/** 見た目の設定での倍率を、描くときの倍率に直す。 */
+export const lineWidths = (s: { runWidth: number; liftWidth: number }): Widths => ({
+  run: s.runWidth * BASE_WIDTH,
+  lift: s.liftWidth * BASE_WIDTH,
+});
+
+/** 立体の図での、高さの強調 */
+export const EXAGGERATION = 1.3;
 
 export const COLOR = {
   run: '#1238c9',

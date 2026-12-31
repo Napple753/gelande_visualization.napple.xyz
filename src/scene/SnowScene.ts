@@ -23,23 +23,23 @@ import { type Head, Kind, type Log, type PlotPoint, walkSpans } from '@/core/ind
 import { liftsToDraw } from '@/courses/lifts.ts';
 import { type CourseOverlay, type Place, roadLabels } from '@/courses/overlay.ts';
 import { sampleGrid, type Terrain } from '@/terrain/terrain.ts';
+import { Ghost } from './ghost.ts';
+import { type Label, LabelLayer } from './LabelLayer.ts';
 import { forest, tube, TUBE_INDICES, tubePositions } from './meshes.ts';
 import type { PlanSource } from './PlanMap.ts';
 import { roadLayers } from './roadLines.ts';
 import { RoadMesh } from './roadMesh.ts';
-import { paintSnow } from './snow.ts';
-import { BAR, COLOR, FAST, PITCH, type Widths } from './style.ts';
+import { paintSnow, type SnowArt } from './snow.ts';
+import { BAR, COLOR, EXAGGERATION, FAST, type Widths } from './style.ts';
+import { sight } from './sight.ts';
+import type { Angle } from './slope.ts';
+import { sunAzimuth } from './sun.ts';
 import { travelCamera } from './travel.ts';
-
-/** 高さの強調 */
-const EXAGGERATION = 1.3;
 
 // 雪面の絵や線の色を、指定した値のまま画面に出す。光源は使わないので、色空間の変換は要らない。
 ColorManagement.enabled = false;
 
-export interface View {
-  /** 向き(rad) */
-  yaw: number;
+export interface View extends Angle {
   zoom: number;
 }
 
@@ -72,6 +72,28 @@ interface Line {
   kind: keyof Widths;
 }
 
+/** カメラの位置を直に決めるときの値 */
+export interface Shot extends Angle {
+  /** 図の中央に置く場所(地形と同じ座標。z は標高) */
+  center: { x: number; y: number; z: number };
+  /** 中央からこの距離(m)までが、画面に入る。 */
+  radius: number;
+}
+
+/** 光の向きがこれだけ変わったら、雪面を塗り直す(rad) */
+const LIGHT_STEP = Math.PI / 180;
+
+/** 地図に出す名前と、その場所 */
+interface MapName {
+  name: string;
+  position: Vector3;
+  /** 名前が指すものの上の点。山に隠れているかを調べる。 */
+  spots: Vector3[];
+}
+
+/** 道路の名前では、名前を置く場所からこの距離(m)までの道が見えるかを調べる。 */
+const ROAD_NEAR = 250;
+
 const flat = (o: MeshBasicMaterialParameters) => new MeshBasicMaterial(o);
 
 export class SnowScene {
@@ -95,9 +117,17 @@ export class SnowScene {
   private readonly terrain: Terrain;
   private readonly log: Log;
   /** 乗ったリフトの名前と、その場所。group は、全体表示で乗った日(1 から)。 */
-  readonly liftNames: { name: string; position: Vector3; groups: number[] }[] = [];
+  readonly liftNames: (MapName & { groups: number[] })[] = [];
   /** 主な道路の名前と、その場所 */
-  readonly roadNames: { name: string; position: Vector3 }[];
+  readonly roadNames: MapName[];
+  private readonly labels: LabelLayer;
+  private readonly sight: ReturnType<typeof sight>;
+  private readonly ghost: Ghost;
+  private readonly art: SnowArt;
+  private readonly snow: CanvasTexture;
+  private readonly trees: Mesh;
+  /** 雪面と木に当たっている光の方位(rad) */
+  private azimuth = Math.PI / 2;
   private width = 0;
   private height = 0;
 
@@ -109,6 +139,8 @@ export class SnowScene {
     compact: boolean
   ) {
     this.renderer = renderer;
+    this.ghost = new Ghost(terrain);
+    this.labels = new LabelLayer(renderer, this.ghost);
     this.terrain = terrain;
     this.log = log;
     const { span } = terrain;
@@ -117,7 +149,14 @@ export class SnowScene {
       span < 8000 ? Math.max(0.75, (span / 1900) ** 0.6) : 2.37 * (span / 8000) ** 0.9);
     const thick = (compact ? 1.7 : 1.15) * big;
 
-    const art = this.addGround(courses, compact ? 7500 : 11000, Math.sqrt(big));
+    this.art = paintSnow(terrain, log, courses, compact ? 7500 : 11000);
+    this.snow = this.addGround(this.art.canvas);
+    this.trees = forest(
+      this.art.trees.map(([x, y]) => this.place({ x, y }, -1)),
+      Math.sqrt(big)
+    );
+    this.scene.add(this.trees);
+    this.light(log.points[0].t, true);
     const layers = roadLayers(courses?.roads ?? [], terrain);
     this.roads = new RoadMesh(layers, terrain, EXAGGERATION);
     this.scene.add(this.roads.group);
@@ -127,14 +166,26 @@ export class SnowScene {
       this.addLift(ends, big, true);
       const [a, b] = ends;
       const position = this.place({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, 24);
-      if (name) this.liftNames.push({ name, position, groups });
+      const spots = Array.from({ length: 11 }, (_, i) =>
+        this.place({ x: a.x + ((b.x - a.x) * i) / 10, y: a.y + ((b.y - a.y) * i) / 10 }, 15)
+      );
+      if (name) this.liftNames.push({ name, position, spots, groups });
     }
     for (const ends of others) this.addLift(ends, big, false);
-    this.plan = { terrain, log, art, roads: layers, ridden, others };
-    this.roadNames = roadLabels(courses?.roads ?? [], terrain).map(({ name, place }) => ({
-      name,
-      position: this.place(place, 0),
-    }));
+    this.plan = { terrain, log, art: this.art.canvas, roads: layers, ridden, others };
+    const roads = courses?.roads ?? [];
+    this.roadNames = roadLabels(roads, terrain).map(({ name, place }) => {
+      const near = roads
+        .filter((r) => r.name === name)
+        .flatMap((r) => r.points)
+        .filter((p) => Math.hypot(p.x - place.x, p.y - place.y) < ROAD_NEAR);
+      return {
+        name,
+        position: this.place(place, 0),
+        spots: [place, ...near].map((p) => this.place(p, 5)),
+      };
+    });
+    this.sight = sight(terrain);
 
     const { zMin, zMax } = log.summary;
     this.middle = new Vector3(
@@ -185,11 +236,22 @@ export class SnowScene {
     this.widths = { ...widths };
   }
 
-  /** 地面と木を置き、雪面の絵を返す。 */
-  private addGround(courses: CourseOverlay | null, maxTrees: number, treeScale: number) {
+  /** その時刻(UNIX 秒)の太陽の方位から照らす。2 次元の図の雪面も変わる。 */
+  light(time: number, force = false) {
+    const { log } = this;
+    const azimuth = sunAzimuth(time, log.lat0, log.lon0);
+    if (!force && Math.abs(azimuth - this.azimuth) < LIGHT_STEP) return;
+    this.art.light(azimuth);
+    this.snow.needsUpdate = true;
+    // 木はどれも同じ形を使っているので、形を回せば、すべての木の陰影が変わる。
+    this.trees.geometry.rotateY(this.azimuth - azimuth);
+    this.azimuth = azimuth;
+  }
+
+  /** 地面を置き、雪面の絵を貼る。 */
+  private addGround(art: HTMLCanvasElement) {
     const t = this.terrain;
     const { nx, ny } = t;
-    const art = paintSnow(t, this.log, courses, maxTrees);
     const ground = new PlaneGeometry(t.x1 - t.x0, t.y1 - t.y0, nx - 1, ny - 1);
     const v = ground.attributes.position;
     for (let j = 0, n = 0; j < ny; j++) {
@@ -202,7 +264,7 @@ export class SnowScene {
         );
       }
     }
-    const map = new CanvasTexture(art.canvas);
+    const map = new CanvasTexture(art);
     map.anisotropy = 8;
     this.scene.add(new Mesh(ground, flat({ map })));
 
@@ -236,13 +298,7 @@ export class SnowScene {
       '#a9c0fb'
     );
 
-    this.scene.add(
-      forest(
-        art.trees.map(([x, y]) => this.place({ x, y }, -1)),
-        treeScale
-      )
-    );
-    return art.canvas;
+    return map;
   }
 
   private addTracks(thick: number) {
@@ -262,17 +318,10 @@ export class SnowScene {
       const radius = size * thick;
       const geometry = tube(line, radius, color);
       const solid = new Mesh(geometry, flat({ vertexColors: true, side: DoubleSide }));
-      // 地形の陰に隠れた部分を、半透明で透かす。
-      const ghost = new Mesh(
-        geometry,
-        flat({
-          vertexColors: true,
-          transparent: true,
-          opacity: 0.35,
-          depthTest: false,
-          side: DoubleSide,
-        })
-      );
+      // 山の裏の部分を薄く透かす。起伏に浅く埋まった部分は、途切れて見えないように、そのまま見せる。
+      const through = flat({ vertexColors: true, side: DoubleSide });
+      this.ghost.apply(through, { value: this.ghost.cell * 3 }, true);
+      const ghost = new Mesh(geometry, through);
       ghost.renderOrder = 2;
       this.scene.add(solid, ghost);
       this.lines.push({ a, b, group, geometry, meshes: [solid, ghost], path: line, radius, kind });
@@ -334,6 +383,16 @@ export class SnowScene {
     return this.place(this.log.points[index], 48 * this.big);
   }
 
+  /** points[index] の、軌跡の線の高さ */
+  trackPosition(index: number) {
+    return this.place(this.log.points[index], 15);
+  }
+
+  /** 名前が指すもののほとんどが、今のカメラから見て山の裏にある。 */
+  isBehind(spots: Vector3[]) {
+    return this.sight.behind(spots, this.camera.position);
+  }
+
   /** 拡大の上限。広い範囲ほど大きく拡大できる。 */
   get maxZoom() {
     return Math.max(6, this.terrain.span / 500);
@@ -345,8 +404,8 @@ export class SnowScene {
     this.renderer.setSize(width, height, false);
   }
 
-  render({ head, full, group, follow, rate, travel, smooth, view }: Frame) {
-    if (!this.width || !this.height) return;
+  /** 再生した所までの軌跡を見せる。 */
+  private showTracks({ head, full, group }: Pick<Frame, 'head' | 'full' | 'group'>) {
     for (const { a, b, group: g, geometry, meshes } of this.lines) {
       const shown = full ? b - a : Math.max(0, Math.min(b - a, head.index - a));
       geometry.setDrawRange(0, shown * TUBE_INDICES);
@@ -354,7 +413,12 @@ export class SnowScene {
     }
     for (const { mesh, index } of this.stays)
       mesh.visible = !group && (full || head.index >= index);
+  }
 
+  render(frame: Frame) {
+    if (!this.width || !this.height) return;
+    this.showTracks(frame);
+    const { head, full, group, follow, rate, travel, smooth, view } = frame;
     if (!travel) this.departure = null;
     const { span } = this.terrain;
     const focus = group ? this.focus[group - 1] : undefined;
@@ -384,22 +448,53 @@ export class SnowScene {
     const wide = this.log.kind === 'trip' && !group ? 1.75 : 2.25;
     const distance =
       (span * (aspect < 1.25 ? 2.7 / aspect ** 0.86 : wide)) / (view.zoom * this.targetZoom);
+    // 下に重なる再生の操作を避けて、少し上に寄せる。
+    this.draw(view.yaw, view.pitch, distance, BAR / 2);
+  }
+
+  /** 決めた位置のカメラで描く。画面の操作とは別に、動画を書き出すときに使う。 */
+  shoot(head: Head, full: boolean, { center, yaw, pitch, radius }: Shot) {
+    this.showTracks({ head, full, group: 0 });
+    const { x, y, z } = center;
+    this.target.set(x, (z - this.terrain.lowest) * EXAGGERATION, -y);
+    const vertical = (this.camera.fov * Math.PI) / 360;
+    const horizontal = Math.atan(Math.tan(vertical) * (this.width / this.height));
+    this.draw(yaw, pitch, radius / Math.sin(Math.min(vertical, horizontal)), 0);
+  }
+
+  /** 中央の場所から distance だけ離れたカメラで描く。lift は、図を上に寄せる量(px)。 */
+  private draw(yaw: number, pitch: number, distance: number, lift: number) {
     const { camera, target } = this;
-    camera.aspect = aspect;
+    camera.aspect = this.width / this.height;
     camera.near = Math.max(1, distance * 0.05);
-    camera.far = distance + span * 3;
+    camera.far = distance + this.terrain.span * 3;
     camera.position.set(
-      target.x + Math.sin(view.yaw) * Math.cos(PITCH) * distance,
-      target.y + Math.sin(PITCH) * distance,
-      target.z + Math.cos(view.yaw) * Math.cos(PITCH) * distance
+      target.x + Math.sin(yaw) * Math.cos(pitch) * distance,
+      target.y + Math.sin(pitch) * distance,
+      target.z + Math.cos(yaw) * Math.cos(pitch) * distance
     );
     camera.lookAt(target);
-    // 下に重なる再生の操作を避けて、少し上に寄せる。
-    camera.setViewOffset(this.width, this.height, 0, BAR / 2, this.width, this.height);
+    camera.setViewOffset(this.width, this.height, 0, lift, this.width, this.height);
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld();
     this.roads.update(this.toMeters(1));
     this.renderer.render(this.scene, camera);
+  }
+
+  /**
+   * 描いたばかりの地図に、夜の暗さ(0〜1)と名前を重ねる。名前は、山の裏になった部分だけを透かす。
+   * カメラの位置を使うので、render か shoot のすぐ後に呼ぶ。
+   */
+  drawLabels(labels: Label[], night: number) {
+    if (!this.width || !this.height) return;
+    const { camera, width, height } = this;
+    const clearance = (label: Label) => this.sight.clearance(label.tag.position, camera.position);
+    this.labels.draw(camera, { width, height }, labels, night, clearance);
+  }
+
+  /** 書体を読み込んだ後に、名前を描き直させる。 */
+  refreshLabels() {
+    this.labels.clear();
   }
 
   /** 画面上の長さ(px)を、地上の長さ(m)に直す。遠近があるので、図の中央での目安になる。 */
@@ -417,6 +512,8 @@ export class SnowScene {
   }
 
   dispose() {
+    this.labels.dispose();
+    this.ghost.dispose();
     this.scene.traverse((o: Object3D) => {
       if (!(o instanceof Mesh)) return;
       o.geometry.dispose();
@@ -428,9 +525,12 @@ export class SnowScene {
   }
 }
 
-export function createRenderer(canvas: HTMLCanvasElement) {
+export function createRenderer(
+  canvas: HTMLCanvasElement,
+  ratio = Math.min(2, devicePixelRatio || 1)
+) {
   const renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true });
   renderer.outputColorSpace = LinearSRGBColorSpace;
-  renderer.setPixelRatio(Math.min(2, devicePixelRatio || 1));
+  renderer.setPixelRatio(ratio);
   return renderer;
 }

@@ -1,5 +1,6 @@
 <script setup lang="ts">
-  import { computed, ref } from 'vue';
+  import { computed, defineAsyncComponent, ref } from 'vue';
+  import type { Log, Timeline } from '@/core/index.ts';
   import { clock, fullDate, monthDay } from '@/lib/format.ts';
   import { isSavedPage } from '@/saved/template.ts';
   import { usePlayback } from '@/state/playback.ts';
@@ -19,12 +20,17 @@
 
   // 保存したページは見るためのもので、読み込みや保存の操作は出さない。
   const saved = isSavedPage();
+  // 保存したページには、動画を作るコードも入れない。
+  const VideoPanel = import.meta.env.SAVED_PAGE
+    ? null
+    : defineAsyncComponent(() => import('./VideoPanel.vue'));
   // 手元のファイルとして開くので、サイトの URL で指す。
   const licenses = `${saved ? 'https://yukiato.napple.xyz' : ''}/licenses.txt`;
   const store = useSkiLog();
   const { dates, key, name, busy, notice, viewId } = store;
-  const log = computed(() => store.log.value!);
-  const timeline = computed(() => store.timeline.value!);
+  // 記録を閉じると、この画面が消えるより先に値が無くなる。それまでは最後の値を使う。
+  const log = computed<Log>((last) => store.log.value ?? last!);
+  const timeline = computed<Timeline>((last) => store.timeline.value ?? last!);
   const playback = usePlayback(log, timeline);
 
   const when = computed(() => {
@@ -45,10 +51,15 @@
   }
 
   const top = ref<HTMLElement>();
-  async function pick(files: File[], add: boolean) {
+  async function addFiles(files: File[]) {
     const before = viewId.value;
-    await store.open(files, add);
+    await store.open(files, true);
     if (viewId.value !== before) top.value?.scrollIntoView();
+  }
+
+  function reset() {
+    store.close();
+    scrollTo(0, 0);
   }
 </script>
 
@@ -88,8 +99,8 @@
     <section class="wrap picker">
       <GroupPicker :log="log" :playback="playback" />
       <div v-if="!saved" class="buttons">
-        <FilePicker class="button outlined" @pick="pick($event, true)">GPXを追加</FilePicker>
-        <FilePicker class="button outlined" @pick="pick($event, false)">開き直す</FilePicker>
+        <FilePicker class="button outlined" @pick="addFiles">GPXを追加</FilePicker>
+        <button class="outlined" :disabled="busy" @click="reset">別の地図を開く</button>
         <span v-if="busy" class="busy" role="status">読み込んでいます…</span>
       </div>
     </section>
@@ -107,6 +118,7 @@
       <div class="wrap">
         <FilePanel v-if="!saved" />
         <SavePanel />
+        <component :is="VideoPanel" v-if="VideoPanel && !saved" />
       </div>
     </section>
 

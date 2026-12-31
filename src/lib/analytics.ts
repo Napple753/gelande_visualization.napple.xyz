@@ -15,6 +15,7 @@ interface Events {
   play_start: undefined;
   save_html: { result: 'ok' | 'error' };
   save_gpx: undefined;
+  save_video: { result: 'ok' | 'error' };
   app_install: undefined;
 }
 

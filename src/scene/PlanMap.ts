@@ -36,6 +36,7 @@ type GroupSpan = Span & { group: number };
 export class PlanMap {
   private readonly ctx: CanvasRenderingContext2D;
   private readonly source: PlanSource;
+  private readonly bar: number;
   /** 道路の線(m)。source.roads と同じ順。 */
   private readonly roads: Path2D[];
   private readonly walks: GroupSpan[];
@@ -48,9 +49,11 @@ export class PlanMap {
   /** 1 m あたりの画素数(CSS px) */
   private scale = 1;
 
-  constructor(canvas: HTMLCanvasElement, source: PlanSource) {
+  /** bar は、図の下を空けておく高さ(px) */
+  constructor(canvas: HTMLCanvasElement, source: PlanSource, bar = BAR) {
     this.ctx = canvas.getContext('2d')!;
     this.source = source;
+    this.bar = bar;
     const { log, terrain: t } = source;
     this.roads = source.roads.map(({ lines }) => {
       const path = new Path2D();
@@ -87,12 +90,15 @@ export class PlanMap {
     };
   }
 
-  resize(width: number, height: number) {
-    const ratio = Math.min(2, devicePixelRatio || 1);
+  resize(width: number, height: number, ratio = Math.min(2, devicePixelRatio || 1)) {
     this.width = width;
     this.height = height;
     this.ctx.canvas.width = Math.round(width * ratio);
     this.ctx.canvas.height = Math.round(height * ratio);
+  }
+
+  get canvas() {
+    return this.ctx.canvas;
   }
 
   /** 画面上の長さ(px)を、地上の長さ(m)に直す。 */
@@ -103,7 +109,7 @@ export class PlanMap {
   private toScreen({ x, y }: Place): [number, number] {
     return [
       this.width / 2 + (x - this.center.x) * this.scale,
-      (this.height - BAR) / 2 - (y - this.center.y) * this.scale,
+      (this.height - this.bar) / 2 - (y - this.center.y) * this.scale,
     ];
   }
 
@@ -118,7 +124,7 @@ export class PlanMap {
     const { terrain: t } = this.source;
     const { center, zoom } = this.focus[group - 1] ?? { center: this.middle, zoom: 1 };
     this.center = { x: center.x + view.panX, y: center.y + view.panY };
-    const fit = Math.min(this.width / (t.x1 - t.x0), (this.height - BAR) / (t.y1 - t.y0));
+    const fit = Math.min(this.width / (t.x1 - t.x0), (this.height - this.bar) / (t.y1 - t.y0));
     this.scale = fit * view.zoom * zoom;
   }
 

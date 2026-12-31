@@ -1,5 +1,5 @@
 import { computed, onScopeDispose, ref, type Ref, shallowRef, watch } from 'vue';
-import { headAt, Kind, type Log, type Timeline } from '@/core/index.ts';
+import { headAt, Kind, type Log, timeAt, type Timeline } from '@/core/index.ts';
 import { track } from '@/lib/analytics.ts';
 
 /** 端末の「視差効果を減らす」設定。カメラの追従と自動回転を止める。 */
@@ -40,6 +40,14 @@ export function usePlayback(log: Ref<Log>, timeline: Ref<Timeline>) {
 
   const full = computed(() => whole.value || position.value >= timeline.value.playEnd);
   const head = computed(() => headAt(log.value, timeline.value, position.value));
+
+  /** 再生位置での時刻(UNIX 秒) */
+  const time = computed(() => {
+    // 次の日へ移る前半は、前の日の終わりの時刻のままにする。陰影は、最も暗い途中で切り替わる。
+    if (travel.value && travel.value.progress < 0.5)
+      return log.value.points[Math.max(0, head.value.index - 1)].t;
+    return timeAt(log.value, timeline.value, position.value);
+  });
 
   const chapters = computed<Chapter[]>(() => {
     const { rides, groups } = log.value;
@@ -155,6 +163,7 @@ export function usePlayback(log: Ref<Log>, timeline: Ref<Timeline>) {
     chapters,
     full,
     head,
+    time,
     toggle,
     seek,
     skip,

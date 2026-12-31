@@ -1,8 +1,10 @@
 import { DEFAULTS } from './display.ts';
 import { afterEach, expect, test, vi } from 'vitest';
+import { nextTick } from 'vue';
+import { keptFiles } from '@/lib/tabStorage.ts';
 import { track } from '@/lib/analytics.ts';
 import { writeGpx } from '@/core/index.ts';
-import { Skier } from '@/core/simulate.ts';
+import { Skier, START } from '@/core/simulate.ts';
 import type { SavedData } from '@/saved/format.ts';
 import { loadTerrain } from '@/terrain/terrain.ts';
 import { createSkiLog } from './skiLog.ts';
@@ -25,6 +27,7 @@ vi.mock('@/terrain/terrain.ts', async (original) => {
 });
 afterEach(() => {
   localStorage.clear();
+  sessionStorage.clear();
   vi.mocked(track).mockClear();
 });
 
@@ -69,4 +72,27 @@ test('読み込みの計測では、成否と失敗の種類だけを送る', as
     ['gpx_open', { mode: 'new', result: 'ok' }],
     ['gpx_open', { mode: 'add', result: 'error', reason: 'none' }],
   ]);
+});
+
+test('閉じると、読み直しても開かず、別の記録を新しく開ける', async () => {
+  const gpx = (start: number) => {
+    const day = new Skier({ start }).wait(2).lift().run().wait(1).lift().run();
+    return {
+      name: 'a.gpx',
+      text: async () => writeGpx([{ name: '', points: day.points }]),
+    } as File;
+  };
+  const store = createSkiLog();
+  store.keepInTab();
+  await store.open([gpx(START)], false);
+  await nextTick();
+  expect(keptFiles()).not.toBeNull();
+
+  store.close();
+  await nextTick();
+  expect(store.log.value).toBeNull();
+  expect(keptFiles()).toBeNull();
+
+  await store.open([gpx(START + 86400)], false);
+  expect(store.dates.value).toEqual(['2026-01-11']);
 });

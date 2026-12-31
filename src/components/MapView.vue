@@ -9,13 +9,16 @@
     useTemplateRef,
     watch,
   } from 'vue';
-  import type { Log } from '@/core/index.ts';
+  import type { Log, Timeline } from '@/core/index.ts';
   import { track } from '@/lib/analytics.ts';
-  import { integer, shortDate } from '@/lib/format.ts';
   import { loadCourses } from '@/courses/load.ts';
   import { buildOverlay } from '@/courses/overlay.ts';
+  import { buildTags, placeTags, type Tag } from '@/scene/labels.ts';
   import { PlanMap, type PlanView } from '@/scene/PlanMap.ts';
-  import { PITCH } from '@/scene/style.ts';
+  import { slopeGuide, type SlopeGuide, turnTo } from '@/scene/slope.ts';
+  import { tagFont } from '@/scene/tagArt.ts';
+  import { lineWidths } from '@/scene/style.ts';
+  import { nightShade } from '@/scene/night.ts';
   import type { SnowScene, View } from '@/scene/SnowScene.ts';
   import { codeOf, messageOf } from '@/state/messages.ts';
   import { useDisplay } from '@/state/display.ts';
@@ -26,7 +29,13 @@
   import { TerrainError } from '@/terrain/tiles.ts';
   import MapCompass from './MapCompass.vue';
 
-  const props = defineProps<{ log: Log; playback: Playback; expanded: boolean; idle: boolean }>();
+  const props = defineProps<{
+    log: Log;
+    timeline: Timeline;
+    playback: Playback;
+    expanded: boolean;
+    idle: boolean;
+  }>();
   /** 真上から見た 2 次元の図を見せる */
   const flat = defineModel<boolean>('flat', { required: true });
   /** なぞらずに、地図を軽く押した */
@@ -35,12 +44,7 @@
 
   const display = useDisplay();
   const install = useInstall();
-  /** 設定の 1 倍に当たる太さ */
-  const BASE_WIDTH = 0.5;
-  const widths = computed(() => ({
-    run: display.settings.runWidth * BASE_WIDTH,
-    lift: display.settings.liftWidth * BASE_WIDTH,
-  }));
+  const widths = computed(() => lineWidths(display.settings));
 
   const box = useTemplateRef('box');
   const canvas = useTemplateRef('canvas');
@@ -58,7 +62,13 @@
   /** 縮尺の棒。立体の図では、中央での目安。 */
   const scale = ref({ text: '', width: 0 });
 
-  const view: View = { yaw: 0, zoom: 1 };
+  /** 見下ろす角度(rad) */
+  const pitch = ref(0);
+  /** 立体の図の角度を、斜面の法線に合わせて動かす。切ると、角度を今のまま固定する。 */
+  const alongSlope = ref(true);
+
+  const view: View = { yaw: 0, pitch: 0, zoom: 1 };
+  let guide: SlopeGuide | null = null;
   const planView: PlanView = { zoom: 1, panX: 0, panY: 0 };
   let plan: PlanMap | null = null;
   const calm = reducedMotion();
@@ -69,101 +79,41 @@
   /** 標高データを読み込めなかった */
   let unloaded = false;
 
-  interface Tag {
-    text: string;
-    /** 印を付ける点。リフトと道路の名前では使わない。 */
-    index?: number;
-    kind?: 'lift' | 'road';
-    /** リフトと道路の名前の場所 */
-    position?: Vector3;
-    /** 全体表示で日を絞ったとき、これらの日だけで見せる。 */
-    groups?: number[];
-  }
   const tags = shallowRef<Tag[]>([]);
-
-  const buildTags = (): Tag[] => [
-    ...(display.settings.pointNames ? pointTags() : []),
-    ...((display.settings.liftNames && scene.value?.liftNames) || []).map(({ name, ...rest }) => ({
-      text: name,
-      kind: 'lift' as const,
-      ...rest,
-    })),
-    ...((display.settings.roadNames && scene.value?.roadNames) || []).map(({ name, position }) => ({
-      text: name,
-      kind: 'road' as const,
-      position,
-    })),
-  ];
-
-  function pointTags(): Tag[] {
-    const { points, groups, kind } = props.log;
-    const pick = (from: number, to: number, sign: 1 | -1) => {
-      let best = from;
-      for (let i = from; i <= to; i++) if ((points[i].z - points[best].z) * sign > 0) best = i;
-      return best;
-    };
-    if (kind === 'trip') {
-      return groups.map((g) => ({
-        text: `${shortDate(g.date)} ${nameOf(g.date)}`.trim(),
-        index: pick(g.start, g.end, 1),
-      }));
-    }
-    const end = points.length - 1;
-    const [high, low] = [pick(0, end, 1), pick(0, end, -1)];
-    return [
-      { text: `最高地点 ${integer(points[high].z)} m`, index: high },
-      { text: `最低地点 ${integer(points[low].z)} m`, index: low },
-    ];
-  }
-
-  /** ふもと側から見上げる向き */
-  function initialYaw(): number {
-    let x = 0;
-    let y = 0;
-    for (const { a, b, up } of props.log.rides) {
-      if (!up) continue;
-      x += props.log.points[a].x - props.log.points[b].x;
-      y += props.log.points[a].y - props.log.points[b].y;
-    }
-    return Math.atan2(x, -y) - 0.2;
-  }
 
   /** 立体の座標を、見せている図の上の位置(px)に直す。カメラの後ろなら null。 */
   const toScreen = (s: SnowScene, v: Vector3) =>
     flat.value && plan ? plan.project({ x: v.x, y: -v.z }) : s.project(v);
 
-  /** ラベルを置く。重なるときは上下にずらし、引き出し線を付ける。画面の端では動かさず、はみ出した分は切れる。 */
-  function placeTags(s: SnowScene) {
-    const placed: { x: number; y: number; w: number; h: number }[] = [];
-    let path = '';
-    tags.value.forEach((tag, i) => {
-      const e = tagElements.value?.[i];
-      if (!e) return;
-      const { group } = props.playback;
+  /** 名前を置く。立体の図では、山に隠れる所が分かるように、図の中に描く。HTML の方は、大きさを測るためと読み上げのために残す。 */
+  function showTags(s: SnowScene) {
+    const { group } = props.playback;
+    const elements = tagElements.value ?? [];
+    const boxes = tags.value.map((tag, i) => {
+      const e = elements[i];
       const other =
         props.log.kind === 'trip' && group.value && tag.groups && !tag.groups.includes(group.value);
-      const p = other ? null : toScreen(s, tag.position ?? s.labelPosition(tag.index ?? 0));
+      const behind = !flat.value && s.isBehind(tag.spots);
+      const at = !e || other || behind ? null : toScreen(s, tag.position);
+      return { at, w: e?.offsetWidth ?? 0, h: e?.offsetHeight ?? 0, road: tag.kind === 'road' };
+    });
+    const placed = placeTags(boxes);
+    if (!flat.value)
+      s.drawLabels(
+        placed.flatMap((p, i) => {
+          const [tag, { at, w, h }] = [tags.value[i], boxes[i]];
+          return p && at ? [{ tag, font: tagFont(tag.kind, 14), w, h, placed: p }] : [];
+        }),
+        night.value
+      );
+    let path = '';
+    placed.forEach((p, i) => {
+      const e = elements[i];
+      if (!e) return;
       e.style.visibility = p ? 'visible' : 'hidden';
       if (!p) return;
-      const [w, h] = [e.offsetWidth, e.offsetHeight];
-      const x = p.x - w / 2;
-      const road = tag.kind === 'road';
-      // 道路の名前は、道の上に重ねて置く。
-      const y0 = road ? p.y - h / 2 : p.y - 26;
-      let y = y0;
-      const hits = () =>
-        placed.some(
-          (r) => x < r.x + r.w + 2 && r.x < x + w + 2 && y < r.y + r.h + 2 && r.y < y + h + 2
-        );
-      // 道路の名前は補助なので、ほかと重なるなら出さない。
-      if (road && hits()) {
-        e.style.visibility = 'hidden';
-        return;
-      }
-      for (let k = 1; k < 24 && hits(); k++) y = y0 + (k & 1 ? 1 : -1) * Math.ceil(k / 2) * 12;
-      if (Math.abs(y - y0) > 13) path += `M${p.x} ${y > y0 ? y : y + h}L${p.x} ${p.y}`;
-      placed.push({ x, y, w, h });
-      e.style.transform = `translate(${x}px, ${y}px)`;
+      e.style.transform = `translate(${p.x}px, ${p.y}px)`;
+      if (p.lead) path += `M${p.lead.x} ${p.lead.from}L${p.lead.x} ${p.lead.to}`;
     });
     leads.value = path;
   }
@@ -180,8 +130,9 @@
   function draw() {
     const s = scene.value;
     if (!s) return;
-    const { head, full, group, playing, rate, travel } = props.playback;
+    const { head, full, group, playing, rate, travel, time } = props.playback;
     const shown = { head: head.value, full: full.value, group: group.value };
+    s.light(time.value);
     if (flat.value && plan)
       plan.render({
         ...shown,
@@ -201,7 +152,8 @@
     const shownMap = flat.value && plan ? plan : s;
     scale.value = scaleOf((pixels) => shownMap.toMeters(pixels));
     north.value = flat.value ? 0 : view.yaw;
-    placeTags(s);
+    pitch.value = flat.value ? Math.PI / 2 : view.pitch;
+    showTags(s);
     marker.value = full.value || travel.value ? null : toScreen(s, s.headPosition(head.value));
   }
 
@@ -228,9 +180,55 @@
       innerWidth < 600
     );
     scene.value.setWidths(widths.value);
+    const opened = !guide;
+    guide = slopeGuide(terrain, props.log, props.timeline);
+    if (opened) Object.assign(view, aim(guide));
     if (!display.settings.roads) scene.value.showRoads(false);
     plan = new PlanMap(planCanvas.value!, scene.value.plan);
     resize();
+  }
+
+  /** 斜面の法線に合わせるときの角度。全体を見せるときは、その範囲の平均にする。 */
+  function aim(g: SlopeGuide) {
+    const { full, group, position, rate } = props.playback;
+    if (!full.value) return g.around(position.value, rate.value);
+    const { log } = props;
+    if (log.kind !== 'trip' || !group.value) return g.overall();
+    const { start, end } = log.groups[group.value - 1];
+    return g.overall(start, end);
+  }
+
+  /** 向きを変えるのにかける時間の目安(秒) */
+  const EASE = 0.8;
+  let turnedAt = 0;
+  /** 経った時間の分だけ、斜面の法線に合う角度へ近づける。残りの角度(rad)を返す。 */
+  function turn(): number {
+    if (!guide) return 0;
+    const now = performance.now();
+    const f = 1 - Math.exp(-Math.min(100, now - turnedAt) / 1000 / EASE);
+    turnedAt = now;
+    const goal = aim(guide);
+    const [dy, dp] = [turnTo(view.yaw, goal.yaw) - view.yaw, goal.pitch - view.pitch];
+    view.yaw += dy * f;
+    view.pitch += dp * f;
+    return Math.max(Math.abs(dy), Math.abs(dp)) * (1 - f);
+  }
+
+  let settling = 0;
+  /** 再生していないときに、斜面の法線に合う角度まで動かす。 */
+  function settle() {
+    cancelAnimationFrame(settling);
+    if (!alongSlope.value || flat.value || playing.value || !guide) return;
+    if (calm) Object.assign(view, aim(guide));
+    const rest = calm ? 0 : turn();
+    draw();
+    if (rest > 0.002) settling = requestAnimationFrame(settle);
+  }
+  onBeforeUnmount(() => cancelAnimationFrame(settling));
+
+  function toggleAlongSlope() {
+    alongSlope.value = !alongSlope.value;
+    settle();
   }
 
   /** 真上の図を、全体が見える状態に戻す。 */
@@ -242,7 +240,7 @@
   /** 地形から作り直す。 */
   async function rebuild() {
     const id = ++job;
-    view.yaw = initialYaw();
+    guide = null;
     view.zoom = 1;
     resetPlan();
     scene.value?.dispose();
@@ -305,20 +303,30 @@
       display.settings.roadNames,
       ...props.log.groups.map((g) => ('date' in g ? nameOf(g.date) : '')),
     ],
-    () => (tags.value = buildTags()),
+    () =>
+      (tags.value = scene.value ? buildTags(scene.value, props.log, nameOf, display.settings) : []),
     { immediate: true }
   );
+  // 使わなくなった札の絵を残さない。
+  watch(tags, () => scene.value?.refreshLabels());
   // 隠れている間はラベルの大きさを測れないので、表示してから置き直す。
   watch([tags, status], draw, { flush: 'post' });
   // 書体は使う文字が出てから読み込まれ、ラベルの大きさが変わる。読み込むたびに置き直す。
-  onMounted(() => document.fonts?.addEventListener('loadingdone', draw));
-  onBeforeUnmount(() => document.fonts?.removeEventListener('loadingdone', draw));
-  const { position, playing, group, travel } = props.playback;
-  watch([position, playing, group, travel], ([p, , g], [old, , oldGroup]) => {
+  function onFonts() {
+    scene.value?.refreshLabels();
+    draw();
+  }
+  onMounted(() => document.fonts?.addEventListener('loadingdone', onFonts));
+  onBeforeUnmount(() => document.fonts?.removeEventListener('loadingdone', onFonts));
+  const { position, playing, group, travel, time } = props.playback;
+  /** 地図にかける、夜の暗さ */
+  const night = computed(() => nightShade(time.value, props.log, travel.value?.progress ?? null));
+  watch([position, playing, group, travel], ([, , g], [, , oldGroup]) => {
     if (g !== oldGroup) resetPlan();
-    if (playing.value && !calm && !flat.value) {
-      // 再生中は、1 秒に 0.06 rad ずつゆっくり回す。
-      view.yaw += (Math.max(0, p - old) / props.playback.rate.value) * 0.06;
+    if (alongSlope.value && guide) {
+      // 全体を見せるときは、場所もすぐに切り替わるので、角度も合わせて切り替える。
+      if (props.playback.full.value) Object.assign(view, aim(guide));
+      else if (playing.value && !calm) turn();
     }
     draw();
   });
@@ -329,7 +337,10 @@
     zoomed.value = planView.zoom > 1.01;
     draw();
   }
-  watch(flat, draw);
+  watch(flat, () => {
+    draw();
+    settle();
+  });
   watch(widths, (w) => {
     scene.value?.setWidths(w);
     draw();
@@ -344,11 +355,12 @@
 
   /** なぞっている指やマウスの、前回の位置 */
   let drag: { x: number; y: number } | null = null;
-  /** 押してから動かした長さ(px) */
+  /** 押してから動かした長さ(px)。aside は、そのうち横の分。 */
   let moved = 0;
+  let aside = 0;
   function onDown(e: PointerEvent) {
     drag = { x: e.clientX, y: e.clientY };
-    moved = 0;
+    moved = aside = 0;
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
   }
   /** 立体図は回し、2 次元の図はずらす。 */
@@ -357,8 +369,12 @@
     const [dx, dy] = [e.clientX - drag.x, e.clientY - drag.y];
     drag = { x: e.clientX, y: e.clientY };
     moved += Math.abs(dx) + Math.abs(dy);
-    if (!flat.value) view.yaw -= dx * 0.007;
-    else if (plan) {
+    aside += Math.abs(dx);
+    if (!flat.value) {
+      // 自分で回したら、その角度に固定する。軽く押しただけのときの揺れでは固定しない。
+      if (aside >= 6) alongSlope.value = false;
+      if (!alongSlope.value) view.yaw -= dx * 0.007;
+    } else if (plan) {
       planView.panX -= plan.toMeters(dx);
       planView.panY += plan.toMeters(dy);
     }
@@ -393,11 +409,18 @@
       @pointerup="onUp"
       @pointercancel="onUp"
     ></canvas>
+    <div v-if="flat && night" class="night" :style="{ opacity: night }"></div>
     <p v-if="status" class="status" role="status">{{ status }}</p>
     <!-- v-show は表示の切り替えが遅れ、ラベルを置く時点で大きさを測れない。 -->
     <div class="overlay" :style="{ display: status ? 'none' : 'block' }">
-      <svg aria-hidden="true"><path :d="leads" /></svg>
-      <span v-for="(t, i) in tags" :key="i" ref="tagElements" :class="t.kind">{{ t.text }}</span>
+      <svg aria-hidden="true" :class="{ measured: !flat }"><path :d="leads" /></svg>
+      <span
+        v-for="(t, i) in tags"
+        :key="i"
+        ref="tagElements"
+        :class="[t.kind, { measured: !flat }]"
+        >{{ t.text }}</span
+      >
       <!-- 線やラベルに隠れないように、最後に置いて一番手前に出す。 -->
       <i v-if="marker" :style="{ transform: `translate(${marker.x}px, ${marker.y}px)` }"></i>
     </div>
@@ -406,7 +429,13 @@
       <i :style="{ width: `${scale.width}px` }"></i>
     </p>
     <div class="corner">
-      <MapCompass :north="north" :pitch="flat ? Math.PI / 2 : PITCH" />
+      <MapCompass
+        :north="north"
+        :pitch="pitch"
+        :along-slope="alongSlope"
+        :disabled="flat || !!status"
+        @toggle="toggleAlongSlope"
+      />
       <div class="view" :class="{ idle }">
         <button :aria-label="flat ? '立体で見る' : '平面で見る'" @click="flat = !flat">
           {{ flat ? '立体' : '平面' }}
@@ -445,6 +474,12 @@
   /* 全画面ではページを動かさないので、すべてのなぞりを地図の操作に使う。 */
   .expanded canvas {
     touch-action: none;
+  }
+  .night {
+    position: absolute;
+    inset: 0;
+    background: var(--map-ground);
+    pointer-events: none;
   }
   .hidden {
     visibility: hidden;
@@ -488,6 +523,9 @@
     font-size: 14px;
     line-height: 1.3;
     white-space: nowrap;
+  }
+  .overlay .measured {
+    opacity: 0;
   }
   .overlay .lift {
     padding: 1px 6px;
