@@ -450,11 +450,12 @@
     background: rgb(5 14 56 / 72%);
     font-weight: 700;
     font-size: 13px;
-    text-align: right;
+    text-align: center;
     pointer-events: none;
   }
   .scale i {
     display: block;
+    margin: auto;
     height: 6px;
     border: solid #fff;
     border-width: 0 2px 2px;
