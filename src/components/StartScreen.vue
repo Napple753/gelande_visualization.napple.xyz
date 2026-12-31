@@ -1,5 +1,6 @@
 <script setup lang="ts">
   import { useSkiLog } from '@/state/skiLog.ts';
+  import BrandLogo from './BrandLogo.vue';
   import FilePicker from './FilePicker.vue';
   import RepositoryLink from './RepositoryLink.vue';
   import ThemeSelect from './ThemeSelect.vue';
@@ -11,7 +12,9 @@
 <template>
   <main class="wrap start">
     <ThemeSelect class="theme" />
-    <h1>GPXから、雪山の滑走ログを。</h1>
+    <BrandLogo large />
+    <h1>滑った跡を、立体に。</h1>
+    <p class="lead">GPXから、あの日の雪山を再現する。</p>
     <p>
       スキーやスノーボードの記録を読み込むと、リフトと滑走を自動で見分け、実際の地形で作った立体の雪山に重ねます。
     </p>
@@ -51,12 +54,16 @@
   }
   h1 {
     font-weight: 700;
-    font-size: clamp(34px, 8vw, 64px);
+    font-size: clamp(28px, 8vw, 64px);
     line-height: 1.1;
   }
-  p:not(.alert) {
+  p:not(.alert, .brand) {
     color: var(--on-surface-muted);
     max-width: 36em;
+  }
+  .start > .lead {
+    color: var(--on-surface);
+    font-size: clamp(18px, 3vw, 24px);
   }
   footer {
     font-size: 14px;

@@ -52,7 +52,7 @@ async function buildSavedPage(): Promise<string> {
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <meta name="theme-color" content="#ffffff" data-scheme="light" media="(prefers-color-scheme: light)" />
 <meta name="theme-color" content="#1a1a40" data-scheme="dark" media="(prefers-color-scheme: dark)" />
-<title>滑走ログ 3D</title>
+<title>YUKIATO — 滑った跡を、立体に。</title>
 <script type="application/json" id="saved">null</script>
 <script type="text/plain" id="licenses">
 ${licenses}</script>

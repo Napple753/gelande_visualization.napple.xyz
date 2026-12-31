@@ -1,4 +1,6 @@
-# gelande-visualization.napple.xyz
+# YUKIATO
+
+3D SKI & SNOWBOARD LOG — 滑った跡を、立体に。
 
 スキー・スノーボードの GPX を、立体の雪山に重ねて表示する Web ページ(準備中)。
 

@@ -4,6 +4,7 @@
   import { isSavedPage } from '@/saved/template.ts';
   import { usePlayback } from '@/state/playback.ts';
   import { ALL, useSkiLog } from '@/state/skiLog.ts';
+  import BrandLogo from './BrandLogo.vue';
   import ElevationSection from './ElevationSection.vue';
   import FilePanel from './FilePanel.vue';
   import FilePicker from './FilePicker.vue';
@@ -53,7 +54,10 @@
 <template>
   <main ref="top">
     <header class="wrap">
-      <ThemeSelect class="theme" />
+      <div class="bar">
+        <BrandLogo />
+        <ThemeSelect />
+      </div>
       <p>{{ when }}</p>
       <h1>
         <input
@@ -133,8 +137,13 @@
   header > p:not(.alert) {
     color: var(--on-surface-muted);
   }
-  .theme {
-    margin: 0 0 8px auto;
+  .bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 16px;
+    margin-bottom: 12px;
   }
   header .alert {
     margin-top: 10px;

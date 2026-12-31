@@ -44,7 +44,7 @@ export function writeGpx(tracks: GpxTrack[]): string {
     `<trk><name>${xml(t.name)}</name><trkseg>\n${t.points.map(point).join('\n')}\n</trkseg></trk>`;
   return (
     '<?xml version="1.0" encoding="UTF-8"?>\n' +
-    '<gpx version="1.1" creator="ski-log-3d" xmlns="http://www.topografix.com/GPX/1/1">\n' +
+    '<gpx version="1.1" creator="YUKIATO" xmlns="http://www.topografix.com/GPX/1/1">\n' +
     `${tracks.map(track).join('\n')}\n</gpx>\n`
   );
 }
