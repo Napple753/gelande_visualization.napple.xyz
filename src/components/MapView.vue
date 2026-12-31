@@ -9,13 +9,14 @@
     useTemplateRef,
     watch,
   } from 'vue';
-  import type { Log } from '@/core/index.ts';
+  import type { Log, Timeline } from '@/core/index.ts';
   import { track } from '@/lib/analytics.ts';
   import { loadCourses } from '@/courses/load.ts';
   import { buildOverlay } from '@/courses/overlay.ts';
   import { buildTags, placeTags, type Tag } from '@/scene/labels.ts';
   import { PlanMap, type PlanView } from '@/scene/PlanMap.ts';
-  import { lineWidths, PITCH } from '@/scene/style.ts';
+  import { slopeGuide, type SlopeGuide, turnTo } from '@/scene/slope.ts';
+  import { lineWidths } from '@/scene/style.ts';
   import { nightShade } from '@/scene/night.ts';
   import type { SnowScene, View } from '@/scene/SnowScene.ts';
   import { codeOf, messageOf } from '@/state/messages.ts';
@@ -27,7 +28,13 @@
   import { TerrainError } from '@/terrain/tiles.ts';
   import MapCompass from './MapCompass.vue';
 
-  const props = defineProps<{ log: Log; playback: Playback; expanded: boolean; idle: boolean }>();
+  const props = defineProps<{
+    log: Log;
+    timeline: Timeline;
+    playback: Playback;
+    expanded: boolean;
+    idle: boolean;
+  }>();
   /** 真上から見た 2 次元の図を見せる */
   const flat = defineModel<boolean>('flat', { required: true });
   /** なぞらずに、地図を軽く押した */
@@ -54,7 +61,13 @@
   /** 縮尺の棒。立体の図では、中央での目安。 */
   const scale = ref({ text: '', width: 0 });
 
-  const view: View = { yaw: 0, zoom: 1 };
+  /** 見下ろす角度(rad) */
+  const pitch = ref(0);
+  /** 立体の図の角度を、斜面の法線に合わせて動かす。切ると、角度を今のまま固定する。 */
+  const alongSlope = ref(true);
+
+  const view: View = { yaw: 0, pitch: 0, zoom: 1 };
+  let guide: SlopeGuide | null = null;
   const planView: PlanView = { zoom: 1, panX: 0, panY: 0 };
   let plan: PlanMap | null = null;
   const calm = reducedMotion();
@@ -66,18 +79,6 @@
   let unloaded = false;
 
   const tags = shallowRef<Tag[]>([]);
-
-  /** ふもと側から見上げる向き */
-  function initialYaw(): number {
-    let x = 0;
-    let y = 0;
-    for (const { a, b, up } of props.log.rides) {
-      if (!up) continue;
-      x += props.log.points[a].x - props.log.points[b].x;
-      y += props.log.points[a].y - props.log.points[b].y;
-    }
-    return Math.atan2(x, -y) - 0.2;
-  }
 
   /** 立体の座標を、見せている図の上の位置(px)に直す。カメラの後ろなら null。 */
   const toScreen = (s: SnowScene, v: Vector3) =>
@@ -144,6 +145,7 @@
     const shownMap = flat.value && plan ? plan : s;
     scale.value = scaleOf((pixels) => shownMap.toMeters(pixels));
     north.value = flat.value ? 0 : view.yaw;
+    pitch.value = flat.value ? Math.PI / 2 : view.pitch;
     showTags(s);
     marker.value = full.value || travel.value ? null : toScreen(s, s.headPosition(head.value));
   }
@@ -171,9 +173,55 @@
       innerWidth < 600
     );
     scene.value.setWidths(widths.value);
+    const opened = !guide;
+    guide = slopeGuide(terrain, props.log, props.timeline);
+    if (opened) Object.assign(view, aim(guide));
     if (!display.settings.roads) scene.value.showRoads(false);
     plan = new PlanMap(planCanvas.value!, scene.value.plan);
     resize();
+  }
+
+  /** 斜面の法線に合わせるときの角度。全体を見せるときは、その範囲の平均にする。 */
+  function aim(g: SlopeGuide) {
+    const { full, group, position, rate } = props.playback;
+    if (!full.value) return g.around(position.value, rate.value);
+    const { log } = props;
+    if (log.kind !== 'trip' || !group.value) return g.overall();
+    const { start, end } = log.groups[group.value - 1];
+    return g.overall(start, end);
+  }
+
+  /** 向きを変えるのにかける時間の目安(秒) */
+  const EASE = 0.8;
+  let turnedAt = 0;
+  /** 経った時間の分だけ、斜面の法線に合う角度へ近づける。残りの角度(rad)を返す。 */
+  function turn(): number {
+    if (!guide) return 0;
+    const now = performance.now();
+    const f = 1 - Math.exp(-Math.min(100, now - turnedAt) / 1000 / EASE);
+    turnedAt = now;
+    const goal = aim(guide);
+    const [dy, dp] = [turnTo(view.yaw, goal.yaw) - view.yaw, goal.pitch - view.pitch];
+    view.yaw += dy * f;
+    view.pitch += dp * f;
+    return Math.max(Math.abs(dy), Math.abs(dp)) * (1 - f);
+  }
+
+  let settling = 0;
+  /** 再生していないときに、斜面の法線に合う角度まで動かす。 */
+  function settle() {
+    cancelAnimationFrame(settling);
+    if (!alongSlope.value || flat.value || playing.value || !guide) return;
+    if (calm) Object.assign(view, aim(guide));
+    const rest = calm ? 0 : turn();
+    draw();
+    if (rest > 0.002) settling = requestAnimationFrame(settle);
+  }
+  onBeforeUnmount(() => cancelAnimationFrame(settling));
+
+  function toggleAlongSlope() {
+    alongSlope.value = !alongSlope.value;
+    settle();
   }
 
   /** 真上の図を、全体が見える状態に戻す。 */
@@ -185,7 +233,7 @@
   /** 地形から作り直す。 */
   async function rebuild() {
     const id = ++job;
-    view.yaw = initialYaw();
+    guide = null;
     view.zoom = 1;
     resetPlan();
     scene.value?.dispose();
@@ -260,11 +308,12 @@
   const { position, playing, group, travel, time } = props.playback;
   /** 地図にかける、夜の暗さ */
   const night = computed(() => nightShade(time.value, props.log, travel.value?.progress ?? null));
-  watch([position, playing, group, travel], ([p, , g], [old, , oldGroup]) => {
+  watch([position, playing, group, travel], ([, , g], [, , oldGroup]) => {
     if (g !== oldGroup) resetPlan();
-    if (playing.value && !calm && !flat.value) {
-      // 再生中は、1 秒に 0.06 rad ずつゆっくり回す。
-      view.yaw += (Math.max(0, p - old) / props.playback.rate.value) * 0.06;
+    if (alongSlope.value && guide) {
+      // 全体を見せるときは、場所もすぐに切り替わるので、角度も合わせて切り替える。
+      if (props.playback.full.value) Object.assign(view, aim(guide));
+      else if (playing.value && !calm) turn();
     }
     draw();
   });
@@ -275,7 +324,10 @@
     zoomed.value = planView.zoom > 1.01;
     draw();
   }
-  watch(flat, draw);
+  watch(flat, () => {
+    draw();
+    settle();
+  });
   watch(widths, (w) => {
     scene.value?.setWidths(w);
     draw();
@@ -290,11 +342,12 @@
 
   /** なぞっている指やマウスの、前回の位置 */
   let drag: { x: number; y: number } | null = null;
-  /** 押してから動かした長さ(px) */
+  /** 押してから動かした長さ(px)。aside は、そのうち横の分。 */
   let moved = 0;
+  let aside = 0;
   function onDown(e: PointerEvent) {
     drag = { x: e.clientX, y: e.clientY };
-    moved = 0;
+    moved = aside = 0;
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
   }
   /** 立体図は回し、2 次元の図はずらす。 */
@@ -303,8 +356,12 @@
     const [dx, dy] = [e.clientX - drag.x, e.clientY - drag.y];
     drag = { x: e.clientX, y: e.clientY };
     moved += Math.abs(dx) + Math.abs(dy);
-    if (!flat.value) view.yaw -= dx * 0.007;
-    else if (plan) {
+    aside += Math.abs(dx);
+    if (!flat.value) {
+      // 自分で回したら、その角度に固定する。軽く押しただけのときの揺れでは固定しない。
+      if (aside >= 6) alongSlope.value = false;
+      if (!alongSlope.value) view.yaw -= dx * 0.007;
+    } else if (plan) {
       planView.panX -= plan.toMeters(dx);
       planView.panY += plan.toMeters(dy);
     }
@@ -353,7 +410,13 @@
       <i :style="{ width: `${scale.width}px` }"></i>
     </p>
     <div class="corner">
-      <MapCompass :north="north" :pitch="flat ? Math.PI / 2 : PITCH" />
+      <MapCompass
+        :north="north"
+        :pitch="pitch"
+        :along-slope="alongSlope"
+        :disabled="flat || !!status"
+        @toggle="toggleAlongSlope"
+      />
       <div class="view" :class="{ idle }">
         <button :aria-label="flat ? '立体で見る' : '平面で見る'" @click="flat = !flat">
           {{ flat ? '立体' : '平面' }}

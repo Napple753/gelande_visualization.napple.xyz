@@ -4,11 +4,12 @@ import type { CourseOverlay } from '@/courses/overlay.ts';
 import { clock, fullDate, integer, shortDate } from '@/lib/format.ts';
 import { buildTags, placeTags, type Tag } from '@/scene/labels.ts';
 import { PlanMap } from '@/scene/PlanMap.ts';
-import { createRenderer, EXAGGERATION, type Shot, SnowScene } from '@/scene/SnowScene.ts';
+import { createRenderer, type Shot, SnowScene } from '@/scene/SnowScene.ts';
+import { slopeAt } from '@/scene/slope.ts';
 import { lineWidths } from '@/scene/style.ts';
 import { nightShade } from '@/scene/night.ts';
 import type { DisplaySettings } from '@/state/display.ts';
-import { sampleGrid, type Terrain } from '@/terrain/terrain.ts';
+import type { Terrain } from '@/terrain/terrain.ts';
 import { between, followPath, overview, type Sample, travelShot } from './cameraPath.ts';
 import { endingOf, sizeOf, type VideoOptions } from './options.ts';
 import { schedule } from './schedule.ts';
@@ -16,8 +17,6 @@ import { schedule } from './schedule.ts';
 export const FPS = 30;
 /** 短い方の辺を、この長さ(px)の画面とみなして描く。大きさを変えても、文字や線の見え方が変わらない。 */
 const SHORT = 480;
-/** 傾きを測る幅(m)。細かい起伏ではなく、斜面の向きを捉える。 */
-const SLOPE_REACH = 80;
 /** 速度などの値を変える間隔(コマ)。毎コマ変えると読めない。 */
 const VALUE_STEP = 6;
 /** 画面の幅がこれより広い範囲(m)を映すときは、名前が積み重なるので、リフトと道路の名前を出さない。 */
@@ -45,14 +44,12 @@ export interface Film {
   dispose: () => void;
 }
 
-/** 斜面の傾き。立体の図と同じ、強調した高さで測る。 */
-function sampleAt(t: Terrain, { x, y, z }: Head): Sample {
-  const fall = (dx: number, dy: number) =>
-    ((sampleGrid(t, t.h, x - dx, y - dy) - sampleGrid(t, t.h, x + dx, y + dy)) /
-      (2 * SLOPE_REACH)) *
-    EXAGGERATION;
-  return { x, y, z, east: fall(SLOPE_REACH, 0), north: fall(0, SLOPE_REACH) };
-}
+const sampleAt = (t: Terrain, { x, y, z }: Omit<Head, 'index'>): Sample => ({
+  x,
+  y,
+  z,
+  ...slopeAt(t, { x, y }),
+});
 
 export async function createFilm(source: FilmSource, options: VideoOptions): Promise<Film> {
   const { log, timeline, terrain, display } = source;
@@ -109,7 +106,7 @@ export async function createFilm(source: FilmSource, options: VideoOptions): Pro
   const heads = moments.map((m) => headAt(log, timeline, m.position));
   const times = moments.map((m) => timeAt(log, timeline, m.position));
   // コマの間に通り過ぎた場所も全体に入れる。
-  const whole = overview(log.points.map((p) => sampleAt(terrain, { ...p, index: 0 })));
+  const whole = overview(log.points.map((p) => sampleAt(terrain, p)));
   const shots = options.flat ? [] : cameraShots();
   const planZoom = fitPlan();
 

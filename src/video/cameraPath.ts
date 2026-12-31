@@ -1,26 +1,17 @@
 // 立体の動画の、カメラの動き。全コマの位置が先に分かっているので、前後の時間の平均で滑らかにする。
 import type { Shot } from '@/scene/SnowScene.ts';
+import { facing, meanSlope, type Slope, steady, TURN, turnTo } from '@/scene/slope.ts';
 import { travelCamera } from '@/scene/travel.ts';
 
-/** その場所と、斜面の傾き(東・北へ 1 m 進んだときに下る量。強調した高さで測る) */
-export interface Sample {
+/** 現在位置と、そこの斜面の傾き */
+export interface Sample extends Slope {
   x: number;
   y: number;
   z: number;
-  east: number;
-  north: number;
 }
 
-/** 平均する時間の幅(標準偏差。動画の秒) */
+/** 位置を平均する時間の幅(標準偏差。動画の秒) */
 const FOLLOW = 1.2;
-const TURN = 2.5;
-/** 斜面の正面から横へずらす角度(rad)。真正面からでは、斜面の起伏が分かりにくい。 */
-const SIDE = 0.4;
-/** 法線から、低い方へずらす角度(rad)。法線のままでは、真上から見るのに近くなる。 */
-const LOWER = 0.55;
-const PITCH = { min: 0.55, max: 0.95 };
-/** 全体の平均の傾きを混ぜる割合。尾根や谷で向きが定まらないときの支えにする。 */
-const STEADY = 0.6;
 /** 中央から画面の端までの、最も短い距離(m) */
 const NEAREST = 320;
 
@@ -42,17 +33,6 @@ export function smooth(values: number[], sigma: number): number[] {
   });
 }
 
-const mean = (values: number[]) => values.reduce((s, v) => s + v, 0) / values.length;
-
-/** 傾きから、カメラの向きと見下ろす角度を決める。 */
-function facing(east: number, north: number) {
-  const normal = Math.PI / 2 - Math.atan(Math.hypot(east, north));
-  return {
-    yaw: Math.atan2(east, -north) + SIDE,
-    pitch: Math.max(PITCH.min, Math.min(PITCH.max, normal - LOWER)),
-  };
-}
-
 /** 全体を見せるカメラ。reach は、場所のまわりに空ける余白(m)。 */
 export function overview(samples: Sample[], reach = 150): Shot {
   const range = (values: number[]) => {
@@ -67,7 +47,7 @@ export function overview(samples: Sample[], reach = 150): Shot {
   const z = range(samples.map((s) => s.z));
   return {
     center: { x: x.middle, y: y.middle, z: z.middle },
-    ...facing(mean(samples.map((s) => s.east)), mean(samples.map((s) => s.north))),
+    ...facing(meanSlope(samples)),
     radius: Math.max(NEAREST, Math.hypot(x.half, y.half) + reach),
   };
 }
@@ -82,12 +62,14 @@ export function followPath(samples: Sample[], fps: number): Shot[] {
       follow
     )
   );
-  const [east, north] = (['east', 'north'] as const).map((k) => {
-    const values = samples.map((s) => s[k]);
-    const all = mean(values) * STEADY;
-    return smooth(values, turn).map((v) => v + all);
-  });
-  const angles = samples.map((_, i) => facing(east[i], north[i]));
+  const [east, north] = (['east', 'north'] as const).map((k) =>
+    smooth(
+      samples.map((s) => s[k]),
+      turn
+    )
+  );
+  const all = meanSlope(samples);
+  const angles = samples.map((_, i) => facing(steady({ east: east[i], north: north[i] }, all)));
   // 一周の境目で跳ばないように、前のコマからの差を足していく。
   let yaw = angles[0].yaw;
   const yaws = angles.map((a) => (yaw = turnTo(yaw, a.yaw)));
@@ -105,12 +87,6 @@ export function followPath(samples: Sample[], fps: number): Shot[] {
     pitch: pitch[i],
     radius: Math.max(NEAREST, radius[i] * 1.3),
   }));
-}
-
-/** from に最も近い回り方で to を指す角度 */
-function turnTo(from: number, to: number) {
-  const d = to - from;
-  return from + Math.atan2(Math.sin(d), Math.cos(d));
 }
 
 /** 次の日の場所へ移るカメラ。いったん両方の場所が見えるまで引き、横へ動いてから寄る。 */

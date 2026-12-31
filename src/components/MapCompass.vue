@@ -6,7 +6,13 @@
     north: number;
     /** 見下ろす角度(rad)。真上からは π/2。小さいほど、盤が寝て見える。 */
     pitch: number;
+    /** 角度を、斜面の法線に合わせて動かしている */
+    alongSlope: boolean;
+    /** 角度を変えられない(平面の図など)。方位だけを見せる。 */
+    disabled: boolean;
   }>();
+  defineEmits<{ toggle: [] }>();
+  const label = computed(() => (props.alongSlope ? '自動' : '固定'));
 
   const RADIUS = 21;
   /** 針の中央の高さと、盤の厚み */
@@ -38,18 +44,53 @@
 </script>
 
 <template>
-  <svg viewBox="-22 -22 44 44" role="img" aria-label="方位(Nが北)">
-    <template v-if="depth > 0.1">
-      <ellipse class="side" :cy="depth" :rx="RADIUS" :ry="flatness" />
-      <rect class="side" :x="-RADIUS" y="0" :width="RADIUS * 2" :height="depth" />
-    </template>
-    <ellipse class="face" :rx="RADIUS" :ry="flatness" />
-    <polygon v-for="f in facets" :key="f.color" :fill="f.color" :points="f.points" />
-    <text :x="letter[0]" :y="letter[1] + 3.5">N</text>
-  </svg>
+  <button
+    type="button"
+    :disabled="disabled"
+    :aria-label="`方位(Nが北)。カメラの角度: ${label}`"
+    :title="disabled ? undefined : alongSlope ? '角度を固定する' : '斜面に合わせて角度を動かす'"
+    @click="$emit('toggle')"
+  >
+    <svg viewBox="-22 -22 44 44" aria-hidden="true">
+      <template v-if="depth > 0.1">
+        <ellipse class="side" :cy="depth" :rx="RADIUS" :ry="flatness" />
+        <rect class="side" :x="-RADIUS" y="0" :width="RADIUS * 2" :height="depth" />
+      </template>
+      <ellipse class="face" :rx="RADIUS" :ry="flatness" />
+      <polygon v-for="f in facets" :key="f.color" :fill="f.color" :points="f.points" />
+      <text :x="letter[0]" :y="letter[1] + 3.5">N</text>
+    </svg>
+    <span v-if="!disabled" :class="{ on: alongSlope }">{{ label }}</span>
+  </button>
 </template>
 
 <style scoped>
+  button {
+    display: grid;
+    justify-items: center;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--on-map);
+  }
+  button:disabled {
+    opacity: 1;
+  }
+  span {
+    padding: 0 8px;
+    border: 1px solid var(--on-map-muted);
+    border-radius: 9px;
+    background: var(--map-ground);
+    color: var(--on-map-muted);
+    font-weight: 700;
+    font-size: 11px;
+    line-height: 16px;
+  }
+  .on {
+    border-color: var(--map-accent);
+    background: var(--map-accent);
+    color: var(--map-ground);
+  }
   svg {
     display: block;
     width: 56px;

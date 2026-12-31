@@ -19,8 +19,8 @@ export const lineWidths = (s: { runWidth: number; liftWidth: number }): Widths =
   lift: s.liftWidth * BASE_WIDTH,
 });
 
-/** 立体の図で、カメラが見下ろす角度(rad) */
-export const PITCH = 0.52;
+/** 立体の図での、高さの強調 */
+export const EXAGGERATION = 1.3;
 
 export const COLOR = {
   run: '#1238c9',

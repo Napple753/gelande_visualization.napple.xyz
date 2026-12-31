@@ -28,19 +28,15 @@ import type { PlanSource } from './PlanMap.ts';
 import { roadLayers } from './roadLines.ts';
 import { RoadMesh } from './roadMesh.ts';
 import { paintSnow, type SnowArt } from './snow.ts';
-import { BAR, COLOR, FAST, PITCH, type Widths } from './style.ts';
+import { BAR, COLOR, EXAGGERATION, FAST, type Widths } from './style.ts';
+import type { Angle } from './slope.ts';
 import { sunAzimuth } from './sun.ts';
 import { travelCamera } from './travel.ts';
-
-/** 高さの強調 */
-export const EXAGGERATION = 1.3;
 
 // 雪面の絵や線の色を、指定した値のまま画面に出す。光源は使わないので、色空間の変換は要らない。
 ColorManagement.enabled = false;
 
-export interface View {
-  /** 向き(rad) */
-  yaw: number;
+export interface View extends Angle {
   zoom: number;
 }
 
@@ -74,13 +70,9 @@ interface Line {
 }
 
 /** カメラの位置を直に決めるときの値 */
-export interface Shot {
+export interface Shot extends Angle {
   /** 図の中央に置く場所(地形と同じ座標。z は標高) */
   center: { x: number; y: number; z: number };
-  /** カメラのある向き(rad)。0 が南で、東回り。 */
-  yaw: number;
-  /** 見下ろす角度(rad) */
-  pitch: number;
   /** 中央からこの距離(m)までが、画面に入る。 */
   radius: number;
 }
@@ -423,7 +415,7 @@ export class SnowScene {
     const distance =
       (span * (aspect < 1.25 ? 2.7 / aspect ** 0.86 : wide)) / (view.zoom * this.targetZoom);
     // 下に重なる再生の操作を避けて、少し上に寄せる。
-    this.draw(view.yaw, PITCH, distance, BAR / 2);
+    this.draw(view.yaw, view.pitch, distance, BAR / 2);
   }
 
   /** 決めた位置のカメラで描く。画面の操作とは別に、動画を書き出すときに使う。 */
