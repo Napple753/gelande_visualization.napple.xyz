@@ -11,6 +11,7 @@
   import { type Playback, reducedMotion } from '@/state/playback.ts';
   import { useSkiLog } from '@/state/skiLog.ts';
   import type { Terrain } from '@/terrain/terrain.ts';
+  import MapCompass from './MapCompass.vue';
 
   const props = defineProps<{ log: Log; playback: Playback; expanded: boolean; idle: boolean }>();
   /** 真上から見た 2 次元の図を見せる */
@@ -29,6 +30,9 @@
   const zoomed = ref(false);
   /** 再生中の現在位置(px)。見せないときは null。 */
   const marker = ref<{ x: number; y: number } | null>(null);
+
+  /** 図の上での北の向き(rad)。真上の図では、いつも上。 */
+  const north = ref(0);
 
   const view: View = { yaw: 0, zoom: 1 };
   const planView: PlanView = { zoom: 1, panX: 0, panY: 0 };
@@ -141,10 +145,12 @@
   function draw() {
     const s = scene.value;
     if (!s) return;
-    const { head, full, group, playing } = props.playback;
+    const { head, full, group, playing, rate } = props.playback;
     const shown = { head: head.value, full: full.value, group: group.value };
     if (flat.value && plan) plan.render({ ...shown, view: planView });
-    else s.render({ ...shown, follow: playing.value && !calm, smooth: !calm, view });
+    else
+      s.render({ ...shown, follow: playing.value && !calm, rate: rate.value, smooth: !calm, view });
+    north.value = flat.value ? 0 : view.yaw;
     placeTags(s);
     marker.value = full.value ? null : toScreen(s, s.headPosition(head.value));
   }
@@ -246,7 +252,7 @@
     if (g !== oldGroup) resetPlan();
     if (playing.value && !calm && !flat.value) {
       // 再生中は、1 秒に 0.06 rad ずつゆっくり回す。
-      view.yaw += (Math.max(0, p - old) / props.playback.speed.value) * 0.06;
+      view.yaw += (Math.max(0, p - old) / props.playback.rate.value) * 0.06;
     }
     draw();
   });
@@ -318,9 +324,17 @@
       <!-- 線やラベルに隠れないように、最後に置いて一番手前に出す。 -->
       <i v-if="marker" :style="{ transform: `translate(${marker.x}px, ${marker.y}px)` }"></i>
     </div>
-    <div class="view" :class="{ idle }">
-      <button aria-label="拡大" @click="zoomBy(1.35)">+</button>
-      <button aria-label="縮小" @click="zoomBy(1 / 1.35)">−</button>
+    <div class="corner">
+      <MapCompass :north="north" />
+      <div class="view" :class="{ idle }">
+        <button :aria-label="flat ? '立体で見る' : '平面で見る'" @click="flat = !flat">
+          {{ flat ? '立体' : '平面' }}
+        </button>
+        <div class="zoom">
+          <button aria-label="拡大" @click="zoomBy(1.35)">+</button>
+          <button aria-label="縮小" @click="zoomBy(1 / 1.35)">−</button>
+        </div>
+      </div>
     </div>
   </div>
 </template>
@@ -375,7 +389,7 @@
     inset: 0;
     pointer-events: none;
   }
-  svg {
+  .overlay svg {
     position: absolute;
     width: 100%;
     height: 100%;
@@ -407,13 +421,16 @@
     color: var(--ink);
     font-size: 12px;
   }
-  .view {
+  .corner {
     position: absolute;
     right: 12px;
     top: 12px;
     display: grid;
-    border-radius: 8px;
-    overflow: hidden;
+    gap: 8px;
+  }
+  .view {
+    display: grid;
+    gap: 8px;
     transition: opacity 0.25s;
   }
   .view.idle {
@@ -422,11 +439,18 @@
   .view button {
     width: 44px;
     padding: 0;
-    border-radius: 0;
     background: rgb(5 14 56 / 72%);
+  }
+  .zoom {
+    display: grid;
+    border-radius: 8px;
+    overflow: hidden;
+  }
+  .zoom button {
+    border-radius: 0;
     font-size: 20px;
   }
-  .view button + button {
+  .zoom button + button {
     border-top: 1px solid rgb(255 255 255 / 20%);
   }
 </style>

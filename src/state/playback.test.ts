@@ -19,7 +19,7 @@ test('区切りは滑走の本数だけあり、すき間なく並ぶ', () => {
   expect(chapters.value[2].end).toBe(buildTimeline(log).playEnd);
 });
 
-test('倍速にすると、同じ時間でその分だけ進む', () => {
+test('実時間に対する倍率のとおりに進む', () => {
   const run = (rate: number) => {
     const p = create();
     p.rate.value = rate;
@@ -28,9 +28,9 @@ test('倍速にすると、同じ時間でその分だけ進む', () => {
     p.toggle();
     return p.position.value;
   };
-  const normal = run(1);
-  expect(normal).toBeGreaterThan(0);
-  expect(run(2) / normal).toBeCloseTo(2, 1);
+  // 1 コマ分の端数が出る。
+  expect(Math.abs(run(25) - 25)).toBeLessThan(1);
+  expect(Math.abs(run(100) - 100)).toBeLessThan(4);
 });
 
 test('再生中に位置を変えても、再生を続ける。つまんでいる間は進まない', () => {

@@ -9,7 +9,7 @@
   import SeekBar from './SeekBar.vue';
 
   const props = defineProps<{ log: Log; timeline: Timeline; playback: Playback }>();
-  const { position, group, playing, rate, speed, full, head, toggle, seek, skip } = props.playback;
+  const { position, group, playing, rate, full, head, toggle, seek, skip } = props.playback;
 
   const player = useTemplateRef('player');
   const flat = ref(false);
@@ -90,7 +90,7 @@
     const target = e.target as HTMLElement;
     // ボタンの上の空白キーは、そのボタンを押す操作に使う。
     if (e.key === ' ' && target.closest('button')) return;
-    const step = speed.value * 3;
+    const step = rate.value * 3;
     const actions: Record<string, () => void> = {
       ' ': toggle,
       k: toggle,
@@ -171,25 +171,22 @@
           <button
             :aria-expanded="menu"
             aria-haspopup="true"
-            :aria-label="`再生速度 ${rate}倍`"
+            :aria-label="`再生速度 実時間の${rate}倍`"
             @click="menu = !menu"
           >
-            {{ rate }}×
+            x{{ rate }}
           </button>
-          <div v-if="menu" class="menu" role="group" aria-label="再生速度">
+          <div v-if="menu" class="menu" role="group" aria-label="再生速度(実時間に対する倍率)">
             <button
               v-for="r in [...RATES].reverse()"
               :key="r"
               :aria-pressed="r === rate"
               @click="setRate(r)"
             >
-              {{ r }}×
+              x{{ r }}
             </button>
           </div>
         </div>
-        <button :aria-label="flat ? '立体で見る' : '真上から見る'" @click="flat = !flat">
-          {{ flat ? '立体' : '真上' }}
-        </button>
         <button
           :aria-label="expanded ? '全画面をやめる' : '地図を全画面にする'"
           @click="toggleFullscreen"

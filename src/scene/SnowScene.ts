@@ -48,6 +48,8 @@ export interface Frame {
   group: number;
   /** 現在位置をカメラが追う */
   follow: boolean;
+  /** 再生速度(実時間に対する倍率) */
+  rate: number;
   /** カメラを少しずつ動かす */
   smooth: boolean;
   view: View;
@@ -309,7 +311,7 @@ export class SnowScene {
     this.renderer.setSize(width, height, false);
   }
 
-  render({ head, full, group, follow, smooth, view }: Frame) {
+  render({ head, full, group, follow, rate, smooth, view }: Frame) {
     if (!this.width || !this.height) return;
     for (const { a, b, group: g, geometry, meshes } of this.lines) {
       const shown = full ? b - a : Math.max(0, Math.min(b - a, head.index - a));
@@ -325,7 +327,8 @@ export class SnowScene {
       : (focus ?? { center: this.middle, zoom: 1 });
     // 途中で一時停止したときは、カメラを今の場所に留める。
     if (follow || full || !smooth) {
-      const f = follow && smooth ? 0.05 : 1;
+      // 速く再生するときは、現在位置が画面の外に出ないように、その分だけ速く追う。
+      const f = follow && smooth ? 1 - 0.95 ** Math.max(1, rate / 100) : 1;
       this.target.lerp(goal.center, f);
       this.targetZoom += (goal.zoom - this.targetZoom) * f;
     }

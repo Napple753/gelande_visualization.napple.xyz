@@ -189,7 +189,7 @@ export class PlanMap {
     this.drawScale();
   }
 
-  /** 縮尺と、北の向き */
+  /** 縮尺 */
   private drawScale() {
     const { ctx } = this;
     const max = this.toMeters(110);
@@ -198,7 +198,7 @@ export class PlanMap {
     const width = length * this.scale;
     // 再生の操作に重ならない高さに置く。
     const y = this.height - BAR - 34;
-    const text = `${length >= 1000 ? `${length / 1000} km` : `${length} m`}  北が上`;
+    const text = length >= 1000 ? `${length / 1000} km` : `${length} m`;
     ctx.font = '700 13px "Zen Kaku Gothic New", sans-serif';
     ctx.fillStyle = 'rgb(10 26 92 / 80%)';
     ctx.fillRect(16, y - 24, Math.max(width, ctx.measureText(text).width) + 20, 34);
