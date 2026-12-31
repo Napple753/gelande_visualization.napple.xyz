@@ -53,10 +53,8 @@
 <template>
   <main ref="top">
     <header class="wrap">
-      <div class="top">
-        <p>{{ when }}</p>
-        <ThemeSelect class="theme" />
-      </div>
+      <ThemeSelect class="theme" />
+      <p>{{ when }}</p>
       <h1>
         <input
           :value="name"
@@ -132,15 +130,12 @@
   header {
     padding-top: 12px;
   }
-  .top {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 12px;
+  header > p:not(.alert) {
     color: var(--on-surface-muted);
   }
   .theme {
-    flex: none;
+    display: block;
+    margin: 0 0 8px auto;
   }
   header .alert {
     margin-top: 10px;
