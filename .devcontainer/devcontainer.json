@@ -1,5 +1,5 @@
 {
-  "name": "gelande_visualization.napple.xyz Sandbox",
+  "name": "yukiato.napple.xyz Sandbox",
   "build": {
     "dockerfile": "Dockerfile",
     "args": {

@@ -16,7 +16,7 @@
 # pushes come in as a git bundle on stdin.
 set -euo pipefail
 
-readonly REPO=Napple753/gelande_visualization.napple.xyz
+readonly REPO=Napple753/yukiato.napple.xyz
 readonly URL="https://github.com/$REPO.git"
 readonly STATE=/var/lib/gh-agent
 readonly SECRET="$STATE/secret"
@@ -31,7 +31,7 @@ readonly IDENTITY="$STATE/identity.gitconfig"
 readonly API=https://api.github.com
 # What an installation token may do, whatever the App itself is granted.
 # No workflows: GitHub refuses pushes that change .github/workflows.
-readonly TOKEN_REQUEST='{"repositories":["gelande_visualization.napple.xyz"],"permissions":{"contents":"write","pull_requests":"write","issues":"read","actions":"read","metadata":"read"}}'
+readonly TOKEN_REQUEST='{"repositories":["yukiato.napple.xyz"],"permissions":{"contents":"write","pull_requests":"write","issues":"read","actions":"read","metadata":"read"}}'
 readonly RELAY="$STATE/relay.git"
 # feature/<name>[/<name>...]; names of letters, digits, '.', '_' and '-'.
 readonly BRANCH_RE='^feature/[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$'
