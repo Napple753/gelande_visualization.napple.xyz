@@ -1,5 +1,5 @@
 <script setup lang="ts">
-  import { computed, ref } from 'vue';
+  import { computed, defineAsyncComponent, ref } from 'vue';
   import { clock, fullDate, monthDay } from '@/lib/format.ts';
   import { isSavedPage } from '@/saved/template.ts';
   import { usePlayback } from '@/state/playback.ts';
@@ -19,6 +19,10 @@
 
   // 保存したページは見るためのもので、読み込みや保存の操作は出さない。
   const saved = isSavedPage();
+  // 保存したページには、動画を作るコードも入れない。
+  const VideoPanel = import.meta.env.SAVED_PAGE
+    ? null
+    : defineAsyncComponent(() => import('./VideoPanel.vue'));
   // 手元のファイルとして開くので、サイトの URL で指す。
   const licenses = `${saved ? 'https://yukiato.napple.xyz' : ''}/licenses.txt`;
   const store = useSkiLog();
@@ -107,6 +111,7 @@
       <div class="wrap">
         <FilePanel v-if="!saved" />
         <SavePanel />
+        <component :is="VideoPanel" v-if="VideoPanel && !saved" />
       </div>
     </section>
 

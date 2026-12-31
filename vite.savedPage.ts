@@ -15,6 +15,7 @@ async function buildSavedPage(): Promise<string> {
     publicDir: false,
     plugins: [vue()],
     resolve: { alias: { '@': path('./src') } },
+    define: { 'import.meta.env.SAVED_PAGE': 'true' },
     build: {
       write: false,
       // 1 つのファイルにまとめるので、分割したファイルの先読みは要らない。
