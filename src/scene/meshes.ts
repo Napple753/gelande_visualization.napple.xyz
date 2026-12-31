@@ -64,6 +64,7 @@ export function tubePositions(points: Vector3[], radius: number) {
   return new Float32BufferAttribute(position, 3);
 }
 
+/** 東(+x)から照らした木 */
 function treeGeometry() {
   const position: number[] = [];
   const colors: number[] = [];
@@ -74,7 +75,7 @@ function treeGeometry() {
       position.push(0, base + height, 0);
       position.push(Math.cos(b) * radius, base, Math.sin(b) * radius);
       position.push(Math.cos(a) * radius, base, Math.sin(a) * radius);
-      const c = new Color(dark).lerp(new Color(lit), 0.5 + 0.5 * Math.cos((a + b) / 2 - 0.2));
+      const c = new Color(dark).lerp(new Color(lit), 0.5 + 0.5 * Math.cos((a + b) / 2));
       for (let k = 0; k < 3; k++) colors.push(c.r, c.g, c.b);
     }
   };

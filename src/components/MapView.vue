@@ -11,11 +11,11 @@
   } from 'vue';
   import type { Log } from '@/core/index.ts';
   import { track } from '@/lib/analytics.ts';
-  import { integer, shortDate } from '@/lib/format.ts';
   import { loadCourses } from '@/courses/load.ts';
   import { buildOverlay } from '@/courses/overlay.ts';
+  import { buildTags, placeTags, type Tag } from '@/scene/labels.ts';
   import { PlanMap, type PlanView } from '@/scene/PlanMap.ts';
-  import { PITCH } from '@/scene/style.ts';
+  import { lineWidths, PITCH } from '@/scene/style.ts';
   import type { SnowScene, View } from '@/scene/SnowScene.ts';
   import { codeOf, messageOf } from '@/state/messages.ts';
   import { useDisplay } from '@/state/display.ts';
@@ -35,12 +35,7 @@
 
   const display = useDisplay();
   const install = useInstall();
-  /** 設定の 1 倍に当たる太さ */
-  const BASE_WIDTH = 0.5;
-  const widths = computed(() => ({
-    run: display.settings.runWidth * BASE_WIDTH,
-    lift: display.settings.liftWidth * BASE_WIDTH,
-  }));
+  const widths = computed(() => lineWidths(display.settings));
 
   const box = useTemplateRef('box');
   const canvas = useTemplateRef('canvas');
@@ -69,52 +64,7 @@
   /** 標高データを読み込めなかった */
   let unloaded = false;
 
-  interface Tag {
-    text: string;
-    /** 印を付ける点。リフトと道路の名前では使わない。 */
-    index?: number;
-    kind?: 'lift' | 'road';
-    /** リフトと道路の名前の場所 */
-    position?: Vector3;
-    /** 全体表示で日を絞ったとき、これらの日だけで見せる。 */
-    groups?: number[];
-  }
   const tags = shallowRef<Tag[]>([]);
-
-  const buildTags = (): Tag[] => [
-    ...(display.settings.pointNames ? pointTags() : []),
-    ...((display.settings.liftNames && scene.value?.liftNames) || []).map(({ name, ...rest }) => ({
-      text: name,
-      kind: 'lift' as const,
-      ...rest,
-    })),
-    ...((display.settings.roadNames && scene.value?.roadNames) || []).map(({ name, position }) => ({
-      text: name,
-      kind: 'road' as const,
-      position,
-    })),
-  ];
-
-  function pointTags(): Tag[] {
-    const { points, groups, kind } = props.log;
-    const pick = (from: number, to: number, sign: 1 | -1) => {
-      let best = from;
-      for (let i = from; i <= to; i++) if ((points[i].z - points[best].z) * sign > 0) best = i;
-      return best;
-    };
-    if (kind === 'trip') {
-      return groups.map((g) => ({
-        text: `${shortDate(g.date)} ${nameOf(g.date)}`.trim(),
-        index: pick(g.start, g.end, 1),
-      }));
-    }
-    const end = points.length - 1;
-    const [high, low] = [pick(0, end, 1), pick(0, end, -1)];
-    return [
-      { text: `最高地点 ${integer(points[high].z)} m`, index: high },
-      { text: `最低地点 ${integer(points[low].z)} m`, index: low },
-    ];
-  }
 
   /** ふもと側から見上げる向き */
   function initialYaw(): number {
@@ -132,38 +82,29 @@
   const toScreen = (s: SnowScene, v: Vector3) =>
     flat.value && plan ? plan.project({ x: v.x, y: -v.z }) : s.project(v);
 
-  /** ラベルを置く。重なるときは上下にずらし、引き出し線を付ける。画面の端では動かさず、はみ出した分は切れる。 */
-  function placeTags(s: SnowScene) {
-    const placed: { x: number; y: number; w: number; h: number }[] = [];
+  function showTags(s: SnowScene) {
+    const { group } = props.playback;
+    const elements = tagElements.value ?? [];
+    const placed = placeTags(
+      tags.value.map((tag, i) => {
+        const e = elements[i];
+        const other =
+          props.log.kind === 'trip' &&
+          group.value &&
+          tag.groups &&
+          !tag.groups.includes(group.value);
+        const at = !e || other ? null : toScreen(s, tag.position);
+        return { at, w: e?.offsetWidth ?? 0, h: e?.offsetHeight ?? 0, road: tag.kind === 'road' };
+      })
+    );
     let path = '';
-    tags.value.forEach((tag, i) => {
-      const e = tagElements.value?.[i];
+    placed.forEach((p, i) => {
+      const e = elements[i];
       if (!e) return;
-      const { group } = props.playback;
-      const other =
-        props.log.kind === 'trip' && group.value && tag.groups && !tag.groups.includes(group.value);
-      const p = other ? null : toScreen(s, tag.position ?? s.labelPosition(tag.index ?? 0));
       e.style.visibility = p ? 'visible' : 'hidden';
       if (!p) return;
-      const [w, h] = [e.offsetWidth, e.offsetHeight];
-      const x = p.x - w / 2;
-      const road = tag.kind === 'road';
-      // 道路の名前は、道の上に重ねて置く。
-      const y0 = road ? p.y - h / 2 : p.y - 26;
-      let y = y0;
-      const hits = () =>
-        placed.some(
-          (r) => x < r.x + r.w + 2 && r.x < x + w + 2 && y < r.y + r.h + 2 && r.y < y + h + 2
-        );
-      // 道路の名前は補助なので、ほかと重なるなら出さない。
-      if (road && hits()) {
-        e.style.visibility = 'hidden';
-        return;
-      }
-      for (let k = 1; k < 24 && hits(); k++) y = y0 + (k & 1 ? 1 : -1) * Math.ceil(k / 2) * 12;
-      if (Math.abs(y - y0) > 13) path += `M${p.x} ${y > y0 ? y : y + h}L${p.x} ${p.y}`;
-      placed.push({ x, y, w, h });
-      e.style.transform = `translate(${x}px, ${y}px)`;
+      e.style.transform = `translate(${p.x}px, ${p.y}px)`;
+      if (p.lead) path += `M${p.lead.x} ${p.lead.from}L${p.lead.x} ${p.lead.to}`;
     });
     leads.value = path;
   }
@@ -180,8 +121,9 @@
   function draw() {
     const s = scene.value;
     if (!s) return;
-    const { head, full, group, playing, rate, travel } = props.playback;
+    const { head, full, group, playing, rate, travel, time } = props.playback;
     const shown = { head: head.value, full: full.value, group: group.value };
+    s.light(time.value);
     if (flat.value && plan)
       plan.render({
         ...shown,
@@ -201,7 +143,7 @@
     const shownMap = flat.value && plan ? plan : s;
     scale.value = scaleOf((pixels) => shownMap.toMeters(pixels));
     north.value = flat.value ? 0 : view.yaw;
-    placeTags(s);
+    showTags(s);
     marker.value = full.value || travel.value ? null : toScreen(s, s.headPosition(head.value));
   }
 
@@ -305,7 +247,8 @@
       display.settings.roadNames,
       ...props.log.groups.map((g) => ('date' in g ? nameOf(g.date) : '')),
     ],
-    () => (tags.value = buildTags()),
+    () =>
+      (tags.value = scene.value ? buildTags(scene.value, props.log, nameOf, display.settings) : []),
     { immediate: true }
   );
   // 隠れている間はラベルの大きさを測れないので、表示してから置き直す。

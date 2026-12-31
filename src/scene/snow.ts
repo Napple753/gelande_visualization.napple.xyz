@@ -10,6 +10,8 @@ export interface SnowArt {
   canvas: HTMLCanvasElement;
   /** 木を置く場所。装飾で、実際の位置ではない。 */
   trees: [x: number, y: number][];
+  /** 光の来る方位(rad。北が 0 で、東回り)に合わせて、絵を塗り直す。 */
+  light: (azimuth: number) => void;
 }
 
 /** 結果が毎回同じになる乱数 */
@@ -41,25 +43,30 @@ function blur(src: Float32Array, w: number, h: number): Float32Array {
   return pass(pass(src, 1, 0), 0, 1);
 }
 
-/** 斜面の向きによる明るさ(0〜1)。値の並びは標高の格子と同じ。 */
-function shade(t: Terrain): Float32Array {
-  const { nx, ny, h } = t;
-  const step = (t.x1 - t.x0) / (nx - 1);
-  const light = [0.72, -0.12, 0.68];
-  const norm = Math.hypot(...light);
+/** 光の高さの正接。太陽の実際の高さにすると、冬は平らな所まで暗くなるので、方位だけを太陽に合わせる。 */
+const LIGHT_RISE = 0.93;
+/** 陰影を付けるときの、傾きの強調 */
+const RELIEF = 1.7;
+
+/** 各点の傾き(東向き・南向きに下る量)。並びは標高の格子と同じ。 */
+function slopes({ nx, ny, h, x0, x1 }: Terrain) {
+  const step = (x1 - x0) / (nx - 1);
   const at = (i: number, j: number) =>
     h[Math.max(0, Math.min(ny - 1, j)) * nx + Math.max(0, Math.min(nx - 1, i))];
-  const out = new Float32Array(nx * ny);
-  for (let j = 0; j < ny; j++) {
-    for (let i = 0; i < nx; i++) {
-      const gx = (-(at(i + 1, j) - at(i - 1, j)) / (2 * step)) * 1.7;
-      const gy = ((at(i, j + 1) - at(i, j - 1)) / (2 * step)) * 1.7;
-      const v = (gx * light[0] + gy * light[1] + light[2]) / Math.hypot(gx, gy, 1) / norm;
-      out[j * nx + i] = Math.max(0, Math.min(1, (v - 0.25) / 0.65));
+  const east = new Float32Array(nx * ny);
+  const south = new Float32Array(nx * ny);
+  for (let j = 0, n = 0; j < ny; j++) {
+    for (let i = 0; i < nx; i++, n++) {
+      east[n] = ((at(i - 1, j) - at(i + 1, j)) / (2 * step)) * RELIEF;
+      south[n] = ((at(i, j - 1) - at(i, j + 1)) / (2 * step)) * RELIEF;
     }
   }
-  return out;
+  return { east, south };
 }
+
+const DARK = [66, 94, 170];
+const BRIGHT = [196, 212, 243];
+const SNOW = [186, 205, 250];
 
 /** 木を避ける、道路の両側を合わせた幅(m) */
 const CLEARING = 14;
@@ -110,28 +117,56 @@ export function paintSnow(
   for (let i = 0; i < course.length; i++) course[i] = data[4 * i] / 255;
   const soft = blur(blur(course, w, h), w, h);
 
+  // コースの形。白い斜面の絵を、この濃さで切り抜く。
+  const stencil = newCanvas();
+  const shape = stencil.getContext('2d')!;
+  const alpha = shape.createImageData(w, h);
+  for (let i = 0; i < soft.length; i++) alpha.data[4 * i + 3] = soft[i] * 255;
+  shape.putImageData(alpha, 0, 0);
+
+  // 光の向きを変えるたびに塗り直すので、陰影は標高の格子の細かさで求め、引き伸ばして重ねる。
+  const { nx, ny } = t;
+  const { east, south } = slopes(t);
+  const newGrid = () => {
+    const c = document.createElement('canvas');
+    c.width = nx;
+    c.height = ny;
+    const g = c.getContext('2d')!;
+    return { c, g, image: g.createImageData(nx, ny) };
+  };
+  const forest = newGrid();
+  const piste = newGrid();
   const canvas = newCanvas();
   const ctx = canvas.getContext('2d')!;
-  const image = ctx.createImageData(w, h);
-  const light = shade(t);
-  const dark = [66, 94, 170];
-  const bright = [196, 212, 243];
-  const snow = [186, 205, 250];
-  for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w; x++) {
-      const i = y * w + x;
-      const v = sampleGrid(t, light, t.x0 + x / scale, t.y1 - y / scale);
+  const layer = newCanvas().getContext('2d')!;
+  /** 格子の点が絵の画素の中央に来るように、引き伸ばして描く。 */
+  const spread = (to: CanvasRenderingContext2D, from: HTMLCanvasElement) => {
+    const [sx, sy] = [w / (nx - 1), h / (ny - 1)];
+    to.drawImage(from, -sx / 2, -sy / 2, nx * sx, ny * sy);
+  };
+
+  function light(azimuth: number) {
+    const size = Math.hypot(1, LIGHT_RISE);
+    const [lx, ly, lz] = [Math.sin(azimuth) / size, -Math.cos(azimuth) / size, LIGHT_RISE / size];
+    for (let n = 0; n < east.length; n++) {
+      const [gx, gy] = [east[n], south[n]];
+      const raw = (gx * lx + gy * ly + lz) / Math.sqrt(gx * gx + gy * gy + 1);
+      const v = Math.max(0, Math.min(1, (raw - 0.25) / 0.65));
       const lit = Math.min(1, v * 1.25);
-      const noise = (((i * 2654435761) >>> 0) % 5) - 2;
       for (let c = 0; c < 3; c++) {
-        const forest = dark[c] + (bright[c] - dark[c]) * v;
-        const piste = snow[c] + (255 - snow[c]) * lit;
-        image.data[4 * i + c] = forest * (1 - soft[i]) + piste * soft[i] + noise;
+        forest.image.data[4 * n + c] = DARK[c] + (BRIGHT[c] - DARK[c]) * v;
+        piste.image.data[4 * n + c] = SNOW[c] + (255 - SNOW[c]) * lit;
       }
-      image.data[4 * i + 3] = 255;
+      forest.image.data[4 * n + 3] = piste.image.data[4 * n + 3] = 255;
     }
+    for (const { g, image } of [forest, piste]) g.putImageData(image, 0, 0);
+    layer.globalCompositeOperation = 'copy';
+    spread(layer, piste.c);
+    layer.globalCompositeOperation = 'destination-in';
+    layer.drawImage(stencil, 0, 0);
+    spread(ctx, forest.c);
+    ctx.drawImage(layer.canvas, 0, 0);
   }
-  ctx.putImageData(image, 0, 0);
 
   // 道路は雪面とは別に描く。ここでは、上に木を置かないための印だけを付ける。
   const roads = newCanvas().getContext('2d', { willReadFrequently: true })!;
@@ -171,5 +206,5 @@ export function paintSnow(
     used.add(key);
     trees.push([x, y]);
   }
-  return { canvas, trees };
+  return { canvas, trees, light };
 }
