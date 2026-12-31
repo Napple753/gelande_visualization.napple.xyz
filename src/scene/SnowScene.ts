@@ -373,6 +373,8 @@ export class SnowScene {
         flat({ color: COLOR.otherTower })
       );
       station.position.copy(end).y -= 8;
+      // 長い辺を、リフトの線の向きに揃える。
+      station.rotation.y = Math.atan2(b.y - a.y, b.x - a.x);
       this.scene.add(station);
     }
   }
