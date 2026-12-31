@@ -23,7 +23,7 @@ jobs:
     runs-on: ubuntu-latest
     environment:
       name: production
-      url: https://gelande-visualization.napple.xyz
+      url: https://yukiato.napple.xyz
     steps:
       - uses: actions/checkout@v7
 

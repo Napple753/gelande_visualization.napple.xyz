@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
-const HOST = 'gelande-visualization.napple.xyz';
+const HOST = 'yukiato.napple.xyz';
 const layer = () => ((window as { dataLayer?: IArguments[] }).dataLayer ?? []).map((a) => [...a]);
 const events = () => layer().filter(([command]) => command === 'event');
 const scripts = () => document.head.querySelectorAll('script[src*="googletagmanager"]').length;

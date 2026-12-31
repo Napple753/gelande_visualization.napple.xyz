@@ -4,7 +4,7 @@ import type { ErrorCode } from '@/state/messages.ts';
 import { isAnalyticsOff, setAnalyticsOff } from './storage.ts';
 
 /** fork や手元のビルドから送らないように、ここでだけ計測する。 */
-const HOST = 'gelande-visualization.napple.xyz';
+const HOST = 'yukiato.napple.xyz';
 
 type Outcome = { result: 'ok' } | { result: 'error'; reason: ErrorCode | 'other' };
 

@@ -20,7 +20,7 @@
   // 保存したページは見るためのもので、読み込みや保存の操作は出さない。
   const saved = isSavedPage();
   // 手元のファイルとして開くので、サイトの URL で指す。
-  const licenses = `${saved ? 'https://gelande-visualization.napple.xyz' : ''}/licenses.txt`;
+  const licenses = `${saved ? 'https://yukiato.napple.xyz' : ''}/licenses.txt`;
   const store = useSkiLog();
   const { dates, key, name, busy, notice, viewId } = store;
   const log = computed(() => store.log.value!);

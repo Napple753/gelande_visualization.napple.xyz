@@ -20,7 +20,7 @@
 
 ## リリース
 
-main への push(PR のマージ)で、そのまま本番(https://gelande-visualization.napple.xyz)に公開される。main へ直接 push せず、`feature/*` ブランチから PR を出す。マージは人が行う。
+main への push(PR のマージ)で、そのまま本番(https://yukiato.napple.xyz)に公開される。main へ直接 push せず、`feature/*` ブランチから PR を出す。マージは人が行う。
 
 ## 公開リポジトリ
 

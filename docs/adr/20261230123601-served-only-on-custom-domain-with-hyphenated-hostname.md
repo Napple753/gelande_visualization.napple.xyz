@@ -4,7 +4,7 @@ Date: 2026-12-30
 
 ## Status
 
-Accepted
+Superseded by [ADR 20261231084200](20261231084200-served-only-on-yukiato-custom-domain.md)
 
 ## Context
 

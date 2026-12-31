@@ -4,7 +4,7 @@
 
 スキー・スノーボードの GPX を、立体の雪山に重ねて表示する Web ページ(準備中)。
 
-- 公開先: <https://gelande-visualization.napple.xyz>
+- 公開先: <https://yukiato.napple.xyz>
 - 構成: Vue 3 + Vite + TypeScript の静的サイト。Cloudflare Workers の静的アセットとして配信する。
 
 ## 開発
