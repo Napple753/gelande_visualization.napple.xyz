@@ -4,7 +4,7 @@ Date: 2026-12-30
 
 ## Status
 
-Accepted
+Superseded by [ADR 20261231034953](20261231034953-saved-html-is-view-only-and-keeps-display-settings.md)
 Supersedes: [ADR 20261230154516](20261230154516-save-html-by-embedding-data-into-prebuilt-single-file.md)
 
 ## Context
