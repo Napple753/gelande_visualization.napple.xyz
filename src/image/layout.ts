@@ -30,9 +30,9 @@ const TOP = 20;
 
 /**
  * 軌跡の全体を、下の文字の上に、できるだけ大きく収める。ロゴとは重ねない。
- * tag は、軌跡の上に付ける札の高さと、幅の半分(px)。area は、その縮尺で画像に写る範囲(m)。
+ * area は、その縮尺で画像に写る範囲(m)。
  */
-export function fitTracks(points: Place[], size: Size, tag = { height: 0, half: 0 }) {
+export function fitTracks(points: Place[], size: Size) {
   const [xs, ys] = [
     [Infinity, -Infinity],
     [Infinity, -Infinity],
@@ -43,16 +43,15 @@ export function fitTracks(points: Place[], size: Size, tag = { height: 0, half: 
   }
   const { width, height } = size;
   const bottom = textRows(size).date - 30;
-  const side = Math.max(SIDE, tag.half);
 
   /** 軌跡を top より下に収める。shift は、右へ寄せる割合(1 で右端)。 */
   const place = (top: number, shift: number) => {
     /** 1 m あたりの画素数。動いた範囲がごく狭くても、拡大しすぎない。 */
     const scale = Math.min(
-      (width - 2 * side) / Math.max(300, xs[1] - xs[0]),
+      (width - 2 * SIDE) / Math.max(300, xs[1] - xs[0]),
       (bottom - top) / Math.max(300, ys[1] - ys[0])
     );
-    const spare = (width - 2 * side - (xs[1] - xs[0]) * scale) / 2;
+    const spare = (width - 2 * SIDE - (xs[1] - xs[0]) * scale) / 2;
     const center = {
       x: (xs[0] + xs[1]) / 2 - (spare * shift) / scale,
       y: (ys[0] + ys[1]) / 2 + ((top + bottom) / 2 - height / 2) / scale,
@@ -70,15 +69,14 @@ export function fitTracks(points: Place[], size: Size, tag = { height: 0, half: 
       const steps = Math.max(1, Math.ceil(Math.hypot(x - px, y - py) / 6));
       for (let k = 1; k <= steps; k++) {
         const [u, v] = [px + ((x - px) * k) / steps, py + ((y - py) * k) / steps];
-        if (u - tag.half < LOGO.right && v - tag.height < LOGO.bottom) return false;
+        if (u < LOGO.right && v < LOGO.bottom) return false;
       }
       return true;
     });
   };
 
-  const lowest = LOGO.bottom + tag.height;
-  let best = place(lowest, 0);
-  search: for (let top = TOP + tag.height; top < lowest; top += 2) {
+  let best = place(LOGO.bottom, 0);
+  search: for (let top = TOP; top < LOGO.bottom; top += 2) {
     for (const shift of [0, 0.5, 1]) {
       const candidate = place(top, shift);
       if (!clear(candidate)) continue;

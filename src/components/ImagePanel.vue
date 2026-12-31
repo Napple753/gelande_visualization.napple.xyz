@@ -9,7 +9,7 @@
   import { useSkiLog } from '@/state/skiLog.ts';
   import { DEFAULT_OPTIONS, isWidth, SHAPES, sizeOf, WIDTH } from '@/video/options.ts';
 
-  const { key, log, name, nameOf, viewId, terrainOf } = useSkiLog();
+  const { key, log, name, viewId, terrainOf } = useSkiLog();
   const display = useDisplay();
 
   const options = reactive({ shape: DEFAULT_OPTIONS.shape, width: DEFAULT_OPTIONS.width });
@@ -38,7 +38,7 @@
     const mine = turn;
     const [shown, day] = [log.value, key.value];
     const settings = { ...options };
-    const source = { log: shown, name: name.value, nameOf, display: { ...display.settings } };
+    const source = { log: shown, name: name.value, display: { ...display.settings } };
     busy.value = true;
     try {
       const [{ createResultImage }, courses] = await Promise.all([

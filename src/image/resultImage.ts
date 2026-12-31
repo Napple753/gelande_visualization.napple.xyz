@@ -4,12 +4,11 @@ import type { Log } from '@/core/index.ts';
 import type { CourseData } from '@/courses/format.ts';
 import { buildOverlay } from '@/courses/overlay.ts';
 import { logTitle, logWhen } from '@/lib/format.ts';
-import { buildTags, placeTags, type Tag } from '@/scene/labels.ts';
 import { PlanMap } from '@/scene/PlanMap.ts';
 import { createRenderer, SnowScene } from '@/scene/SnowScene.ts';
 import { PALE } from '@/scene/snow.ts';
 import { lineWidths } from '@/scene/style.ts';
-import { mapColor, paintTag, SANS, tagFont } from '@/scene/tagArt.ts';
+import { mapColor, SANS } from '@/scene/tagArt.ts';
 import type { DisplaySettings } from '@/state/display.ts';
 import { loadTerrain, type Terrain } from '@/terrain/terrain.ts';
 import { CREDIT, DIGITS, SHORT } from '@/video/film.ts';
@@ -20,7 +19,6 @@ export interface ResultSource {
   log: Log;
   /** 画面で付けている名前 */
   name: string;
-  nameOf: (date: string) => string;
   display: DisplaySettings;
   courses: CourseData | null;
   /** 画面で使っている地形。画像の範囲の地形を読めないときに使う。 */
@@ -29,38 +27,9 @@ export interface ResultSource {
 
 type Fit = ReturnType<typeof fitTracks>;
 
-type Point = ReturnType<PlanMap['project']>;
-
-const DAYS_ONLY = { pointNames: true, liftNames: false, roadNames: false };
-
-/** 各日の札のために空ける、軌跡の上の高さと、左右の幅の目安(px) */
-const DAY_TAG = { height: 26, half: 105 };
-
-/** 複数日の図に、各日の日付とスキー場名の札を重ねる。 */
-function drawDays(ctx: CanvasRenderingContext2D, tags: { tag: Tag; at: Point }[]) {
-  const font = tagFont(undefined, 13);
-  ctx.font = font;
-  const boxes = tags.map(({ tag, at }) => ({
-    at,
-    w: ctx.measureText(tag.text).width + 16,
-    h: 21,
-    road: false,
-  }));
-  placeTags(boxes).forEach((placed, i) => {
-    if (!placed) return;
-    const { w, h } = boxes[i];
-    if (placed.lead) {
-      const { x, from, to } = placed.lead;
-      ctx.fillStyle = mapColor('map-ink');
-      ctx.fillRect(x - 0.75, Math.min(from, to), 1.5, Math.abs(to - from));
-    }
-    paintTag(ctx, tags[i].tag, font, { x: placed.x, y: placed.y, w, h });
-  });
-}
-
-/** 地図を、画像と同じ大きさの canvas に描く。days は、複数日の図に付ける各日の札。 */
+/** 地図を、画像と同じ大きさの canvas に描く。 */
 function drawMap(
-  { log, display, courses, nameOf }: ResultSource,
+  { log, display, courses }: ResultSource,
   terrain: Terrain,
   { center, scale }: Fit,
   { width, height, ratio }: { width: number; height: number; ratio: number }
@@ -87,14 +56,7 @@ function drawMap(
       widths: lineWidths(display),
       roads: false,
     });
-    const tags = log.kind === 'trip' ? buildTags(scene, log, nameOf, DAYS_ONLY) : [];
-    return {
-      canvas: plan.canvas,
-      days: tags.map((tag) => {
-        const { x, z } = tag.position;
-        return { tag, at: plan.project({ x, y: -z }) };
-      }),
-    };
+    return plan.canvas;
   } finally {
     scene?.dispose();
     renderer.dispose();
@@ -110,16 +72,13 @@ export async function createResultImage(
   const size = sizeOf(options);
   const ratio = Math.min(size.width, size.height) / SHORT;
   const [width, height] = [size.width / ratio, size.height / ratio];
-  const fit = fitTracks(log.points, { width, height }, log.kind === 'trip' ? DAY_TAG : undefined);
+  const fit = fitTracks(log.points, { width, height });
   const heading = source.name || logTitle(log);
   const when = logWhen(log);
   const values = resultValues(log);
 
   // 日本語の書体は文字の範囲ごとに分かれているので、使う文字の分を先に読み込む。読めなければ端末の書体で描く。
-  const days = log.kind === 'trip' ? log.groups.map((g) => source.nameOf(g.date)) : [];
-  const texts = [heading, when, CREDIT, 'YUKIATO', ...days, ...values.flatMap(Object.values)].join(
-    ''
-  );
+  const texts = [heading, when, CREDIT, 'YUKIATO', ...values.flatMap(Object.values)].join('');
   const logo = new Image();
   logo.src = icon;
   const [terrain] = await Promise.all([
@@ -142,7 +101,7 @@ export async function createResultImage(
   ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
   ctx.fillStyle = '#d4e5f9';
   ctx.fillRect(0, 0, width, height);
-  ctx.drawImage(map.canvas, 0, 0, width, height);
+  ctx.drawImage(map, 0, 0, width, height);
 
   const rows = textRows({ width, height });
   /** from から to へ向かって薄くなる白 */
@@ -159,8 +118,6 @@ export async function createResultImage(
     [block / (height - fadeTop), 0.82],
     [1, 0],
   ]);
-
-  drawDays(ctx, map.days);
 
   const ink = mapColor('map-ink');
   const text = (
