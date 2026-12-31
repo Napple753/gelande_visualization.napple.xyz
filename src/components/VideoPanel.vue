@@ -8,16 +8,11 @@
   import { useDisplay } from '@/state/display.ts';
   import { messageOf } from '@/state/messages.ts';
   import { useSkiLog } from '@/state/skiLog.ts';
-  import { DEFAULT_OPTIONS, isValid, SECONDS, type Shape, sizeOf, WIDTH } from '@/video/options.ts';
+  import { DEFAULT_OPTIONS, isValid, SECONDS, SHAPES, sizeOf, WIDTH } from '@/video/options.ts';
 
   const { key, log, timeline, name, nameOf, viewId, terrainOf } = useSkiLog();
   const display = useDisplay();
 
-  const SHAPES: { value: Shape; label: string }[] = [
-    { value: 'square', label: 'スクエア' },
-    { value: 'portrait', label: '縦長' },
-    { value: 'landscape', label: '横長' },
-  ];
   const options = reactive({ ...DEFAULT_OPTIONS });
   const valid = computed(() => isValid(options));
   const size = computed(() => sizeOf(options));
@@ -164,65 +159,4 @@
   </section>
 </template>
 
-<style scoped>
-  section {
-    display: grid;
-    align-content: start;
-    justify-items: start;
-    gap: 10px;
-  }
-  p:not(.alert) {
-    color: var(--on-surface-muted);
-    font-size: 15px;
-  }
-  fieldset {
-    margin: 0;
-    padding: 0;
-    border: 0;
-  }
-  legend,
-  label {
-    padding: 0;
-    font-weight: 700;
-    font-size: 14px;
-  }
-  .choices,
-  .numbers {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-  }
-  .choices {
-    margin-top: 4px;
-  }
-  .numbers {
-    gap: 16px;
-  }
-  label {
-    display: grid;
-    gap: 4px;
-  }
-  input {
-    width: 8em;
-    min-height: 44px;
-    padding: 0 10px;
-    border: 1px solid var(--interactive-outline);
-    border-radius: 8px;
-    background: var(--surface);
-    color: var(--on-surface);
-    font: inherit;
-  }
-  .primary,
-  .outlined {
-    min-height: 48px;
-  }
-  progress {
-    width: 100%;
-    accent-color: var(--primary);
-  }
-  video {
-    max-width: 100%;
-    max-height: 480px;
-    border-radius: 8px;
-  }
-</style>
+<style scoped src="./exportPanel.css"></style>

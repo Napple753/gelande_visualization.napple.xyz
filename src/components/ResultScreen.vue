@@ -1,7 +1,7 @@
 <script setup lang="ts">
   import { computed, defineAsyncComponent, ref } from 'vue';
   import type { Log, Timeline } from '@/core/index.ts';
-  import { clock, fullDate, monthDay } from '@/lib/format.ts';
+  import { logWhen, monthDay } from '@/lib/format.ts';
   import { isSavedPage } from '@/saved/template.ts';
   import { usePlayback } from '@/state/playback.ts';
   import { ALL, useSkiLog } from '@/state/skiLog.ts';
@@ -20,7 +20,10 @@
 
   // 保存したページは見るためのもので、読み込みや保存の操作は出さない。
   const saved = isSavedPage();
-  // 保存したページには、動画を作るコードも入れない。
+  // 保存したページには、画像や動画を作るコードも入れない。
+  const ImagePanel = import.meta.env.SAVED_PAGE
+    ? null
+    : defineAsyncComponent(() => import('./ImagePanel.vue'));
   const VideoPanel = import.meta.env.SAVED_PAGE
     ? null
     : defineAsyncComponent(() => import('./VideoPanel.vue'));
@@ -34,20 +37,14 @@
   const playback = usePlayback(log, timeline);
 
   const when = computed(() => {
-    const { points, kind, groups } = log.value;
-    const [a, b] = [points[0].t, points[points.length - 1].t];
-    return kind === 'trip'
-      ? `${fullDate(a)}–${fullDate(b)} 滑走${groups.length}日`
-      : `${fullDate(a)} ${clock(a)}–${clock(b)}`;
+    const { kind, groups } = log.value;
+    return logWhen(log.value) + (kind === 'trip' ? ` 滑走${groups.length}日` : '');
   });
-  const placeholder = computed(() =>
-    log.value.kind === 'trip' ? `${log.value.groups.length}日間の滑走ログ` : 'スキー場名を入力'
-  );
 
   function rename(e: Event) {
     const input = e.target as HTMLInputElement;
     name.value = input.value;
-    input.value = name.value; // 空にしたときは、推定した名前に戻る
+    input.value = name.value; // 空にしたときは、元の名前に戻る
   }
 
   const top = ref<HTMLElement>();
@@ -74,8 +71,8 @@
       <h1>
         <input
           :value="name"
-          aria-label="スキー場名(編集できます)"
-          :placeholder="placeholder"
+          :aria-label="`${dates.length > 1 ? 'タイトル' : 'スキー場名'}(編集できます)`"
+          placeholder="スキー場名を入力"
           autocomplete="off"
           @change="rename"
         />
@@ -118,6 +115,7 @@
       <div class="wrap">
         <FilePanel v-if="!saved" />
         <SavePanel />
+        <component :is="ImagePanel" v-if="ImagePanel && !saved" />
         <component :is="VideoPanel" v-if="VideoPanel && !saved" />
       </div>
     </section>

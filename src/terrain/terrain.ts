@@ -18,8 +18,10 @@ export interface Terrain {
   span: number;
 }
 
+export type TerrainArea = Pick<Terrain, 'x0' | 'x1' | 'y0' | 'y1'>;
+
 /** 地形を用意する範囲 */
-export function terrainArea(log: Log): Pick<Terrain, 'x0' | 'x1' | 'y0' | 'y1'> {
+export function terrainArea(log: Log): TerrainArea {
   let x0 = Infinity;
   let x1 = -Infinity;
   let y0 = Infinity;
@@ -41,8 +43,10 @@ export function terrainArea(log: Log): Pick<Terrain, 'x0' | 'x1' | 'y0' | 'y1'> 
   return { x0, x1, y0, y1 };
 }
 
-export async function loadTerrain(log: Log): Promise<Terrain> {
-  const { x0, x1, y0, y1 } = terrainArea(log);
+export async function loadTerrain(
+  log: Log,
+  { x0, x1, y0, y1 }: TerrainArea = terrainArea(log)
+): Promise<Terrain> {
   const elevation = await loadElevation({
     south: toLat(log, y0),
     west: toLon(log, x0),

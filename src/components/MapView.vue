@@ -13,6 +13,7 @@
   import { track } from '@/lib/analytics.ts';
   import { loadCourses } from '@/courses/load.ts';
   import { buildOverlay } from '@/courses/overlay.ts';
+  import { scaleOf } from '@/scene/scale.ts';
   import { buildTags, placeTags, type Tag } from '@/scene/labels.ts';
   import { PlanMap, type PlanView } from '@/scene/PlanMap.ts';
   import { slopeGuide, type SlopeGuide, turnTo } from '@/scene/slope.ts';
@@ -118,15 +119,6 @@
     leads.value = path;
   }
 
-  /** 110 px に収まる、切りのよい長さの棒にする。 */
-  function scaleOf(toMeters: (pixels: number) => number) {
-    const max = toMeters(110);
-    const unit = 10 ** Math.floor(Math.log10(max));
-    const length = ([5, 2].find((n) => n * unit <= max) ?? 1) * unit;
-    const text = length >= 1000 ? `${length / 1000} km` : `${length} m`;
-    return { text, width: (length / max) * 110 };
-  }
-
   function draw() {
     const s = scene.value;
     if (!s) return;
@@ -139,6 +131,7 @@
         view: planView,
         widths: widths.value,
         roads: display.settings.roads,
+        stays: true,
       });
     else
       s.render({

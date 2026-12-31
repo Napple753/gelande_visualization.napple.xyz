@@ -4,7 +4,7 @@ import type { Place } from '@/courses/overlay.ts';
 import type { Terrain } from '@/terrain/terrain.ts';
 import type { Frame } from './SnowScene.ts';
 import { ROAD_EDGE, type RoadLayer } from './roadLines.ts';
-import { BAR, COLOR, FAST, type Widths } from './style.ts';
+import { BAR, COLOR, FAST, STAY_ALPHA, type Widths } from './style.ts';
 
 export interface PlanSource {
   terrain: Terrain;
@@ -28,6 +28,8 @@ export type PlanFrame = Pick<Frame, 'head' | 'full' | 'group'> & {
   widths: Widths;
   /** 道路を出す */
   roads: boolean;
+  /** 休憩の印を出す */
+  stays: boolean;
 };
 
 type GroupSpan = Span & { group: number };
@@ -214,19 +216,27 @@ export class PlanMap {
 
     ctx.fillStyle = COLOR.otherTower;
     for (const { ends } of ridden) {
-      for (const end of ends) {
-        const [x, y] = this.toScreen(end);
-        ctx.fillRect(x - 4, y - 4, 8, 8);
+      const [a, b] = ends.map((end) => this.toScreen(end));
+      // 乗り場と降り場の四角を、リフトの線の向きに揃える。
+      const angle = Math.atan2(b[1] - a[1], b[0] - a[0]);
+      for (const [x, y] of [a, b]) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(angle);
+        ctx.fillRect(-2, -2, 4, 4);
+        ctx.restore();
       }
     }
-    if (!group) {
+    if (frame.stays && !group) {
       ctx.fillStyle = COLOR.walk;
+      ctx.globalAlpha = STAY_ALPHA;
       for (const { index } of log.stays) {
         if (index > last || points[index].k === Kind.dayBreak) continue;
         ctx.beginPath();
         ctx.arc(...this.toScreen(points[index]), 5 * Math.max(1, widths.run), 0, Math.PI * 2);
         ctx.fill();
       }
+      ctx.globalAlpha = 1;
     }
   }
 }

@@ -29,8 +29,8 @@ import { forest, tube, TUBE_INDICES, tubePositions } from './meshes.ts';
 import type { PlanSource } from './PlanMap.ts';
 import { roadLayers } from './roadLines.ts';
 import { RoadMesh } from './roadMesh.ts';
-import { paintSnow, type SnowArt } from './snow.ts';
-import { BAR, COLOR, EXAGGERATION, FAST, type Widths } from './style.ts';
+import { paintSnow, type SnowArt, type SnowColors } from './snow.ts';
+import { BAR, COLOR, EXAGGERATION, FAST, STAY_ALPHA, type Widths } from './style.ts';
 import { sight } from './sight.ts';
 import type { Angle } from './slope.ts';
 import { sunAzimuth } from './sun.ts';
@@ -136,7 +136,8 @@ export class SnowScene {
     terrain: Terrain,
     log: Log,
     courses: CourseOverlay | null,
-    compact: boolean
+    compact: boolean,
+    colors?: SnowColors
   ) {
     this.renderer = renderer;
     this.ghost = new Ghost(terrain);
@@ -149,7 +150,7 @@ export class SnowScene {
       span < 8000 ? Math.max(0.75, (span / 1900) ** 0.6) : 2.37 * (span / 8000) ** 0.9);
     const thick = (compact ? 1.7 : 1.15) * big;
 
-    this.art = paintSnow(terrain, log, courses, compact ? 7500 : 11000);
+    this.art = paintSnow(terrain, log, courses, compact ? 7500 : 11000, colors);
     this.snow = this.addGround(this.art.canvas);
     this.trees = forest(
       this.art.trees.map(([x, y]) => this.place({ x, y }, -1)),
@@ -336,7 +337,10 @@ export class SnowScene {
     groups.forEach((g, i) => g.parts.forEach((p) => addRun(p.a, p.b, i + 1)));
     for (const p of extra) addRun(p.a, p.b, 0);
     for (const { index } of stays) {
-      const mesh = new Mesh(new SphereGeometry(7 * thick, 16, 12), flat({ color: COLOR.walk }));
+      const mesh = new Mesh(
+        new SphereGeometry(7 * thick, 16, 12),
+        flat({ color: COLOR.walk, transparent: true, opacity: STAY_ALPHA, depthWrite: false })
+      );
       mesh.position.copy(this.place(points[index], 6));
       this.scene.add(mesh);
       this.stays.push({ mesh, index });
@@ -369,6 +373,8 @@ export class SnowScene {
         flat({ color: COLOR.otherTower })
       );
       station.position.copy(end).y -= 8;
+      // 長い辺を、リフトの線の向きに揃える。
+      station.rotation.y = Math.atan2(b.y - a.y, b.x - a.x);
       this.scene.add(station);
     }
   }
@@ -452,14 +458,14 @@ export class SnowScene {
     this.draw(view.yaw, view.pitch, distance, BAR / 2);
   }
 
-  /** 決めた位置のカメラで描く。画面の操作とは別に、動画を書き出すときに使う。 */
-  shoot(head: Head, full: boolean, { center, yaw, pitch, radius }: Shot) {
+  /** 決めた位置のカメラで描く。画面の操作とは別に、動画を書き出すときに使う。lift は、図を上に寄せる量(px)。 */
+  shoot(head: Head, full: boolean, { center, yaw, pitch, radius }: Shot, lift: number) {
     this.showTracks({ head, full, group: 0 });
     const { x, y, z } = center;
     this.target.set(x, (z - this.terrain.lowest) * EXAGGERATION, -y);
     const vertical = (this.camera.fov * Math.PI) / 360;
     const horizontal = Math.atan(Math.tan(vertical) * (this.width / this.height));
-    this.draw(yaw, pitch, radius / Math.sin(Math.min(vertical, horizontal)), 0);
+    this.draw(yaw, pitch, radius / Math.sin(Math.min(vertical, horizontal)), lift);
   }
 
   /** 中央の場所から distance だけ離れたカメラで描く。lift は、図を上に寄せる量(px)。 */

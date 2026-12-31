@@ -21,7 +21,7 @@ import { loadCourses } from '@/courses/load.ts';
 import { resortName } from '@/courses/overlay.ts';
 import { subsetCourses } from '@/courses/subset.ts';
 import { track } from '@/lib/analytics.ts';
-import { shortDate } from '@/lib/format.ts';
+import { defaultTitle, shortDate } from '@/lib/format.ts';
 import type { DisplaySettings } from './display.ts';
 import { getName, getStops, overrideStorage, setName, setStops } from '@/lib/storage.ts';
 import { keepFiles, keepKey, keptFiles } from '@/lib/tabStorage.ts';
@@ -80,6 +80,9 @@ function analyseFiles(files: LogFile[], origins: Origins) {
   return { days, skipped };
 }
 
+/** 複数日に共通の題名を残すときの id */
+const tripId = (dates: string[]) => `${ALL}:${dates.join('_')}`;
+
 /** ファイル名に使う、日付の範囲 */
 const fileRange = (dates: string[]) => [...new Set([dates[0], dates.at(-1)])].join('_');
 
@@ -112,9 +115,6 @@ export function createSkiLog() {
       (days.value.get(date)?.stops ?? []).map((range, index) => ({ date, range, index }))
     )
   );
-  const nameId = computed(() =>
-    key.value === ALL ? `${ALL}:${dates.value.join('_')}` : key.value
-  );
   const courses = shallowRef<CourseData | null>(null);
   /** 登録されたスキー場の範囲から推定した名前 */
   const guessed = computed(() => {
@@ -125,9 +125,13 @@ export function createSkiLog() {
   });
   /** その日のスキー場名。入力した名前が無ければ、推定した名前。 */
   const nameOf = (date: string) => getName(date) || guessed.value.get(date) || '';
+  /** 見出し。1 日だけならスキー場名。複数日なら、どの日を見せていても共通の題名。 */
   const name = computed({
-    get: () => (key.value === ALL ? getName(nameId.value) : nameOf(key.value)),
-    set: (v) => setName(nameId.value, v),
+    get: () =>
+      dates.value.length > 1
+        ? getName(tripId(dates.value)) || defaultTitle(dates.value.length)
+        : nameOf(key.value),
+    set: (v) => setName(dates.value.length > 1 ? tripId(dates.value) : key.value, v),
   });
 
   /** 名前とコースは補助の情報なので、読み込めなくても続ける。 */
@@ -292,7 +296,7 @@ export function createSkiLog() {
     const saved: SavedData = {
       version: 1,
       key: key.value,
-      tripName: getName(`${ALL}:${[...all.keys()].join('_')}`),
+      tripName: getName(tripId([...all.keys()])),
       days: {},
       points: [],
       terrains: Object.fromEntries(found.map(([k, t]) => [k, packTerrain(t)])),
@@ -321,7 +325,7 @@ export function createSkiLog() {
         overrideStorage('name', date, d.name);
         overrideStorage('stop', date, JSON.stringify(d.stops));
       }
-      overrideStorage('name', `${ALL}:${Object.keys(data.days).join('_')}`, data.tripName);
+      overrideStorage('name', tripId(Object.keys(data.days)), data.tripName);
       apply([{ name: '保存した記録', points: unpackPoints(data.points) }], data.key, origins);
       for (const [k, t] of Object.entries(data.terrains)) terrains.set(k, unpackTerrain(t));
       useCourses();
