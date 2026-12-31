@@ -27,6 +27,8 @@ export interface ResultSource {
 
 /** ロゴの横に書く、サイトの場所 */
 const SITE = 'yukiato.napple.xyz';
+const SITE_X = SIDE + 26.5;
+const SITE_FONT = `700 12.6px ${SANS}`;
 
 type Fit = ReturnType<typeof fitTracks>;
 
@@ -136,13 +138,26 @@ export async function createResultImage(
     ctx.fillText(value, x, y);
   };
 
+  // ロゴの下に、縁をぼかした白をうっすら敷く。図形は画像の外に置き、影だけを写す(影の値は、実際の画素数)。
+  ctx.save();
+  ctx.font = SITE_FONT;
+  const plate = SITE_X + ctx.measureText(SITE).width - SIDE + 12;
+  ctx.shadowColor = 'rgb(255 255 255 / 0.75)';
+  ctx.shadowBlur = 12 * ratio;
+  ctx.shadowOffsetX = 2 * size.width;
+  ctx.fillStyle = '#fff';
+  ctx.beginPath();
+  ctx.roundRect(SIDE - 6 - 2 * width, 11, plate, 31, 10);
+  ctx.fill();
+  ctx.restore();
+
   ctx.save();
   ctx.beginPath();
   ctx.roundRect(SIDE, 16, 21, 21, 4.6);
   ctx.clip();
   ctx.drawImage(logo, SIDE, 16, 21, 21);
   ctx.restore();
-  text(SITE, SIDE + 26.5, 31, `700 12.6px ${SANS}`);
+  text(SITE, SITE_X, 31, SITE_FONT);
 
   /** 幅に収まらない文字は、収まるまで小さくする。 */
   const line = (value: string, y: number, weight: number, points: number) => {
