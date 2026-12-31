@@ -34,8 +34,6 @@ GitHub の Settings → Secrets and variables → Actions に、次の secrets �
 - `CLOUDFLARE_ACCOUNT_ID`
 - `GA_MEASUREMENT_ID`: Google アナリティクスの測定 ID(`G-` で始まる値)。無いと、計測しないまま公開される
 
-検索結果には載せない設定にしている([public/_headers](public/_headers) の `X-Robots-Tag: noindex`)。載せるときは、この指定を消す。
-
 ## 利用状況の計測
 
 本番のサイトだけ、Google アナリティクス(GA4)で利用状況を計測する。送る内容の正本は [src/lib/analytics.ts](src/lib/analytics.ts)。測定 ID はリポジトリに置かず、公開するときのビルドで secrets から渡す。ただし、配信するプログラムには入るので、サイトを見る人には分かる。画面下のチェックを外すか、ロゴのアイコンを続けて 7 回押すと、そのブラウザでは計測しない。
