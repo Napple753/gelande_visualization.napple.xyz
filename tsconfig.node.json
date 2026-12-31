@@ -13,5 +13,5 @@
     "erasableSyntaxOnly": true,
     "types": ["node"]
   },
-  "include": ["vite.config.ts", "eslint.config.ts", "tools/**/*.ts"]
+  "include": ["vite.config.ts", "vite.savedPage.ts", "eslint.config.ts", "tools/**/*.ts"]
 }

@@ -1,0 +1,113 @@
+@import '@fontsource/barlow-condensed/700-italic.css';
+
+:root {
+  --blue: #1238c9;
+  --deep: #0b2590;
+  --ice: #c9d8ff;
+  --hot: #ff5a36;
+  --on-hot: #1a0500;
+  --ink: #0a1a5c;
+  --muted: #40508c;
+  --pale: #7189dd;
+  --rule: #cfd8f3;
+  --error: #a02000;
+  color-scheme: light;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  min-width: 0;
+}
+
+body {
+  margin: 0;
+  background: var(--blue);
+  color: #fff;
+  font:
+    500 16px/1.6 'Zen Kaku Gothic New',
+    'Hiragino Sans',
+    'Noto Sans JP',
+    sans-serif;
+  overflow-x: clip;
+}
+
+h1,
+h2,
+p {
+  margin: 0;
+}
+
+h2 {
+  font-weight: 900;
+  font-size: clamp(23px, 4vw, 32px);
+  line-height: 1.25;
+}
+
+a {
+  color: inherit;
+}
+
+button,
+input,
+select {
+  font-family: inherit;
+}
+
+button {
+  min-height: 44px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 8px;
+  font-weight: 700;
+  font-size: 15px;
+  line-height: 1.2;
+  color: inherit;
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+button[aria-pressed='true'] {
+  background: var(--hot);
+  color: var(--on-hot);
+}
+
+:focus-visible {
+  outline: 3px solid var(--hot);
+  outline-offset: 2px;
+}
+
+.wrap {
+  max-width: 1240px;
+  margin: auto;
+  padding-inline: max(16px, 4vw);
+}
+
+/* 数字 */
+.num {
+  font:
+    italic 700 1em/1 'Barlow Condensed',
+    'Arial Narrow',
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+
+.alert {
+  background: #fff;
+  color: var(--error);
+  border-radius: 8px;
+  padding: 10px 14px;
+  font-weight: 700;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation: none !important;
+    transition: none !important;
+  }
+}

@@ -17,6 +17,8 @@
 | `pnpm build`                       | `dist/` にビルドする                     |
 | `pnpm typecheck` / `pnpm lint`     | 型検査 / lint(自動修正つき)              |
 | `pnpm test` / `pnpm test:tools`    | アプリのテスト / `tools/` のテスト       |
+| `pnpm courses:update`              | コースとリフトのデータを取り直す(下記)   |
+| `pnpm roads:update`                | スキー場周辺の道路を取り直す(下記)       |
 | `pnpm adr:lint` / `pnpm adr:index` | ADR の検査 / 有効な ADR の一覧の表示     |
 | `scripts/cleanup-merged.sh`        | マージ済みのブランチと worktree の後始末 |
 
@@ -28,6 +30,18 @@ GitHub の Settings → Secrets and variables → Actions に、次の secrets �
 
 - `CLOUDFLARE_API_TOKEN`: Workers と、ゾーン `napple.xyz` の Workers Routes・DNS を編集できるトークン
 - `CLOUDFLARE_ACCOUNT_ID`
+
+## コース・リフト・道路のデータ
+
+[src/courses/japan.json](src/courses/japan.json) は、国内のスキー場のコース・リフト・範囲を OpenStreetMap から取り出して簡略化したもの。© OpenStreetMap contributors で、[ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) に従う。
+
+[src/courses/roads.json](src/courses/roads.json) は、同じく OpenStreetMap から取り出した、コースから約 2 km 以内の道路(市街地の細い道とトンネルを除く)。出典と利用条件も同じ。
+
+新しい登録を取り込むときは `pnpm courses:update`、続けて `pnpm roads:update` を実行し、差分を確かめてコミットする。公共の Overpass サーバーに問い合わせるので、必要なときだけ実行する。
+
+## HTML での保存
+
+「このページをHTMLで保存」は、軌跡・地形・コース・道路を 1 つの HTML に入れ、通信なしで開けるようにする。保存したページは閲覧専用で、GPX のダウンロードだけができる。ひな形は [vite.savedPage.ts](vite.savedPage.ts) が [src/saved/main.ts](src/saved/main.ts) から作り(`dist/saved.html`)、保存するときにアプリがデータを差し込む。大きさを抑えるため、日本語の書体は入れない。
 
 ## 設計の記録
 

@@ -26,6 +26,9 @@ IFS=$'\n\t'       # Stricter word splitting
 #   codeload, release assets, raw.githubusercontent.com.
 # - cyberjapandata.gsi.go.jp: GSI (Geospatial Information Authority of Japan)
 #   elevation tiles.
+# - overpass-api.de / overpass.private.coffee: public Overpass API servers
+#   (OpenStreetMap). Used by the script that builds the bundled ski course and
+#   lift data, not by the app itself.
 ALLOWED_DOMAINS=(
     "registry.npmjs.org"
     "api.anthropic.com"
@@ -40,6 +43,8 @@ ALLOWED_DOMAINS=(
     "github.com"
     "githubusercontent.com"
     "cyberjapandata.gsi.go.jp"
+    "overpass-api.de"
+    "overpass.private.coffee"
 )
 
 # Names that are resolved (forwarded upstream) but NOT added to the ipset:

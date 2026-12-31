@@ -14,6 +14,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:tools": "node --test 'tools/**/*.test.ts'",
+    "courses:update": "node tools/courses/build.ts",
+    "roads:update": "node tools/courses/buildRoads.ts",
     "adr:lint": "node tools/adr/adrLint.ts",
     "adr:index": "node tools/adr/adrLint.ts --index",
     "prepare": "if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then git config core.hooksPath .githooks; fi"
@@ -22,11 +24,15 @@
     "*": "prettier --write --ignore-unknown"
   },
   "dependencies": {
+    "@fontsource/barlow-condensed": "^6.0.1",
+    "@fontsource/zen-kaku-gothic-new": "^6.0.1",
+    "three": "^0.188.0",
     "vue": "^3.5.46"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@types/node": "^26.6.6",
+    "@types/three": "^0.188.0",
     "@vitejs/plugin-vue": "^6.0.11",
     "@vue/eslint-config-typescript": "^14.9.0",
     "@vue/test-utils": "^2.6.0",

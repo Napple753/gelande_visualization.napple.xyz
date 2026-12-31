@@ -2,6 +2,8 @@ import { mount } from '@vue/test-utils';
 import { expect, test } from 'vitest';
 import App from './App.vue';
 
-test('仮のページが表示される', () => {
-  expect(mount(App).get('h1').text()).toBe('滑走ログ 3D');
+test('開始画面が表示される', () => {
+  const app = mount(App);
+  expect(app.get('h1').text()).toBe('GPXから、雪山の滑走ログを。');
+  expect(app.find('input[type=file]').exists()).toBe(true);
 });
