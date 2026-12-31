@@ -1,0 +1,4 @@
+# Cloudflare Workers が付ける応答ヘッダー。公開の準備が整うまで、検索結果に載せない。
+# 検索エンジンがこの指定を読めるように、robots.txt での巡回の拒否はしない。
+/*
+  X-Robots-Tag: noindex
