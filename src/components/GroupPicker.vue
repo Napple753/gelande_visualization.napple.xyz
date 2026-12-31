@@ -80,14 +80,14 @@
   }
   .run {
     background: v-bind('COLOR.run');
-    box-shadow: 0 0 0 2px #fff;
+    box-shadow: 0 0 0 2px var(--legend-run-edge);
   }
   .fast {
     background: v-bind('COLOR.fast');
   }
   .lift {
     background: v-bind('COLOR.lift');
-    box-shadow: 0 0 0 1px #7fa0ff;
+    box-shadow: 0 0 0 1px var(--legend-lift-edge);
   }
   .walk {
     height: 2px;

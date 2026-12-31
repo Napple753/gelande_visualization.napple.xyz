@@ -23,6 +23,10 @@
   /* 現在の地点と、最も速い滑走 */
   --data-hot: #ff5a36;
 
+  /* 凡例の縁取り。下地の明るさが変わっても、線の色を見分けられるようにする。 */
+  --legend-run-edge: #ffffff;
+  --legend-lift-edge: #7fa0ff;
+
   --chart-ground: #ffffff;
   --chart-text: #4c4c60;
   --chart-ink: #0a1a5c;
