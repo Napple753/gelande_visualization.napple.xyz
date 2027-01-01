@@ -195,8 +195,12 @@ export function createSkiLog() {
     }
   }
 
-  /** 開いている記録を閉じて、開始画面に戻す。付けた名前と停止時間の指定は、端末に残る。 */
+  /**
+   * 開いている記録を閉じて、開始画面に戻す。停止時間の指定は消し、同じ GPX を開いても初めの状態から始める。
+   * 付けた名前は、端末に残る。
+   */
   function close() {
+    for (const date of dates.value) setStops(date, []);
     key.value = '';
     days.value = new Map();
     files.value = [];
