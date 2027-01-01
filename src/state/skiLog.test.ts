@@ -119,3 +119,30 @@ test('複数日の題名は、日付を切り替えても共通で、空にす�
   store.name.value = ' ';
   expect(store.name.value).toBe('2日間の滑走ログ');
 });
+
+test('停止時間の指定は、読み直しても残り、閉じると消える', async () => {
+  // ほかのテストの指定が混ざらないように、別の日にする。
+  const day = new Skier({ start: START + 9 * 86400 }).wait(2).lift().run().wait(10).lift().run();
+  const text = writeGpx([{ name: '', points: day.points }]);
+  const file = { name: 'a.gpx', text: async () => text } as File;
+  const open = async (store: ReturnType<typeof createSkiLog>) => {
+    await store.open([file], false);
+    return store.dates.value[0];
+  };
+  const store = createSkiLog();
+  const date = await open(store);
+  const { points } = store.log.value!;
+  const end = points[points.length - 1].t;
+  expect(store.addStop(date, [end - 60, end])).toBe(true);
+  store.name.value = '架空スキー場';
+
+  // ページを読み直したときは、指定したままにする。
+  const reloaded = createSkiLog();
+  await open(reloaded);
+  expect(reloaded.stops.value).toHaveLength(1);
+
+  reloaded.close();
+  await open(reloaded);
+  expect(reloaded.stops.value).toHaveLength(0);
+  expect(reloaded.name.value).toBe('架空スキー場');
+});
